@@ -1,0 +1,9 @@
+# Ships with Brain, and is installed and updated by its releases: no pin.
+format: 1
+name: opportunity_drive
+tier: official
+repo: "https://github.com/BVLCQ/Brain"
+subdir: "extensions/opportunity_drive"
+title: "Pastas no Drive"
+summary: "Cria no seu Google Drive uma pasta para cada oportunidade que você escolher, com o seu sim a cada uma, ou com um sim só, que você deixa valendo."
+category: portfolio

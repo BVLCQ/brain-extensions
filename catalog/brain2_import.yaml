@@ -1,0 +1,9 @@
+# Ships with Brain, and is installed and updated by its releases: no pin.
+format: 1
+name: brain2_import
+tier: official
+repo: "https://github.com/BVLCQ/Brain"
+subdir: "extensions/brain2_import"
+title: "Importar do Brain 2"
+summary: "Importa uma instância do Brain 2, com o relatório de conferência; a pasta do Brain 2 fica intacta."
+category: install

@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# Asked by .github/workflows/merge.yml with the number of a validation run that ended, in RUN_ID. Both judge it all again,
+# from main's code. `check` has a token that writes nothing, and says whether there is something to merge; `merge` trusts nothing of
+# what `check` said, and merges the very commit it judged.
+require_relative "../lib/catalog"
+
+abort "usage: bin/merge check|merge" unless %w[ check merge ].include?(step = ARGV.first)
+
+begin
+  github = Catalog::Github.new(repository: ENV.fetch("GITHUB_REPOSITORY"), token: ENV.fetch("GITHUB_TOKEN"))
+  git = Catalog::Git.new(Dir.pwd)
+  main = git.run("rev-parse", "HEAD").strip
+  run = github.run(ENV.fetch("RUN_ID"))
+  Catalog.refuse "run: no commit" unless Catalog::Git::SHA.match?(run["head_sha"].to_s)
+  pulls = github.pulls_at(run["head_sha"])
+  git.bring(run["head_sha"]) if pulls.any?
+  puts "No open pull request at that commit." if pulls.empty?
+
+  ready = pulls.find do |pull|
+    decision = Catalog::MergeDecision.new(run:, pull:, git:, main:)
+    head = decision.head
+    puts "##{Integer(pull["number"])}: #{head ? "merges as “#{decision.title}”" : "stays open. #{decision.why}"}"
+    next unless head
+
+    github.merge(pull["number"], sha: head, title: decision.title) if step == "merge"
+    true
+  end
+  File.write(ENV["GITHUB_OUTPUT"], "ready=#{ready ? "yes" : "no"}\n", mode: "a") if ENV["GITHUB_OUTPUT"]
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

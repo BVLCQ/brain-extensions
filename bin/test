@@ -1,0 +1,3 @@
+#!/usr/bin/env ruby
+# The whole suite, with no network: bin/test
+Dir[File.expand_path("../test/*_test.rb", __dir__)].sort.each { require it }

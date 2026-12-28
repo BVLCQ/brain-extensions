@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# Writes your extension's entry: bin/entry https://github.com/<you>/<repository> <commit, 40 characters> <folder of the package>
+require "json"
+require "net/http"
+require_relative "../lib/catalog"
+
+repo, sha, subdir = ARGV
+abort "usage: bin/entry https://github.com/<you>/<repository> <commit> <folder>" unless ARGV.size == 3
+
+begin
+  login = repo[Catalog::Entry::REPO, 1] or Catalog.refuse("the repository is https://github.com/<you>/<repository>, with no .git")
+  Catalog.refuse "the commit is its 40 characters" unless Catalog::Git::SHA.match?(sha)
+  Catalog.refuse "the folder is a path inside the repository" unless Catalog::Entry::SUBDIR.match?(subdir)
+  user = JSON.parse(Net::HTTP.get(URI("https://api.github.com/users/#{login}"), "User-Agent" => "brain-extensions"))
+  Catalog.refuse "GitHub does not say who #{login} is" unless user["id"].is_a?(Integer)
+
+  given = { "author" => user["login"], "author_id" => user["id"], "repo" => repo, "sha" => sha, "subdir" => subdir }
+  text = Catalog::Git.pinned(repo, sha) { |git| Catalog::Entry.render(given, Catalog::Package.read(git, sha, subdir)) }
+  name = Psych.safe_load(text)["name"]
+  path = "catalog/#{name}.yaml"
+  Catalog::Entry.parse(text, path:)
+  Catalog::Names.judge(name, [])
+  File.write(File.expand_path("../#{path}", __dir__), text)
+  puts "Wrote #{path}. Commit it alone, and open a pull request."
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

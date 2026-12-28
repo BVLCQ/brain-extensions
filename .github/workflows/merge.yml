@@ -1,0 +1,76 @@
+# Merges an entry that passed, with nobody looking (N-04). It runs on main's own file and main's own code: nothing of the pull request
+# is checked out or run, and nothing it wrote is put in a command. The decision is lib/catalog/merge_decision.rb.
+name: merge
+
+on:
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      ready: ${{ steps.judge.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - id: judge
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bin/merge check
+
+  merge:
+    needs: check
+    if: needs.check.outputs.ready == 'yes'
+    # One at a time, so each is decided against the catalog the one before it left. By default GitHub cancels one that waits when
+    # another comes, and a green pull request would stay open: `max` keeps up to 100 waiting
+    # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+    concurrency:
+      group: merge
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bin/merge merge
+
+  # A merge made with this token starts no other workflow, so the index is published from here.
+  index:
+    needs: merge
+    permissions:
+      contents: write
+    uses: ./.github/workflows/index.yml

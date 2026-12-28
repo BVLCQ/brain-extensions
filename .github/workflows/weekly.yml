@@ -1,0 +1,26 @@
+# Whether each entry can still be installed. Red names the dead ones; it removes nothing.
+name: weekly
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dead-entries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - run: bin/weekly

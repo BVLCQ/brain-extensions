@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# Judges the catalog as it is at HEAD: each entry's own rules, its removed list, and the index they make. No network.
+require_relative "../lib/catalog"
+
+begin
+  git = Catalog::Git.new(Dir.pwd)
+  tree = Catalog::Tree.new(git, git.run("rev-parse", "HEAD").strip)
+  tree.index
+  missing = Catalog::Names::OFFICIAL - %w[ reports ] - tree.entries.select(&:official?).map(&:name)
+  Catalog.refuse "catalog: no entry for the official #{missing.join(", ")}" if missing.any?
+  puts "#{tree.entries.size} entries, #{tree.community.size} of the community, #{tree.removed.size} removed."
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

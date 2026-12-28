@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# Whether each entry of the community can still be installed: its pinned commit is there and gives the same package. It removes nothing:
+# a red run names the dead ones, and a maintainer decides.
+require_relative "../lib/catalog"
+
+git = Catalog::Git.new(Dir.pwd)
+dead = Catalog::Weekly.new(Catalog::Tree.new(git, git.run("rev-parse", "HEAD").strip).community).dead
+dead.each { |name, why| puts "#{name}: #{why}" }
+abort "#{dead.size} dead." if dead.any?
+puts "Every entry is alive."

@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# Writes index.json, made of the entries at HEAD, to the branch `index`, which every Brain reads. The same catalog writes nothing.
+require_relative "../lib/catalog"
+
+begin
+  git = Catalog::Git.new(Dir.pwd)
+  text = Catalog::Tree.new(git, git.run("rev-parse", "HEAD").strip).index
+  commit = Catalog::Github.new(repository: ENV.fetch("GITHUB_REPOSITORY"), token: ENV.fetch("GITHUB_TOKEN")).publish(text)
+  puts commit ? "index.json published, #{text.bytesize} bytes." : "index.json is already this one."
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

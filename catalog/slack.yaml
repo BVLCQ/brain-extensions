@@ -1,0 +1,9 @@
+# Ships with Brain, and is installed and updated by its releases: no pin.
+format: 1
+name: slack
+tier: official
+repo: "https://github.com/BVLCQ/Brain"
+subdir: "extensions/slack"
+title: "Slack"
+summary: "Canais e conversas do Slack lidos pelo seu agente, dentro da janela que você define, com as ferramentas de leitura que você disser em Fontes."
+category: sources

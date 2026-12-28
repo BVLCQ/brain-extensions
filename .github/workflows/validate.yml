@@ -1,0 +1,54 @@
+# Judges a pull request (docs/threats.md). It has no secret and its token only reads, so nothing a pull request brings, this file
+# changed included, can write anything. What it says is not trusted by itself either: merge.yml judges the same commit again.
+name: validate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # An author's entry, always from a fork. A branch of this repository is a maintainer's, who merges by hand.
+  entry:
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - name: Judge the entry, with main's code
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+        run: bin/check-pull
+
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - run: bin/check-tree
+      - run: bin/test

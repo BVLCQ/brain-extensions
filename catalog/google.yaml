@@ -1,0 +1,9 @@
+# Ships with Brain, and is installed and updated by its releases: no pin.
+format: 1
+name: google
+tier: official
+repo: "https://github.com/BVLCQ/Brain"
+subdir: "extensions/google"
+title: "Google"
+summary: "As portas do Google pelo conector do seu agente: Agenda, Drive e Docs, cada uma com a lista de ferramentas. E as fontes que ele lê: Gmail, Agenda e Drive."
+category: sources
