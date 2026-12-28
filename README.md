@@ -106,6 +106,8 @@ Entries merge with no person looking, so these settings are part of what keeps t
 
 So it was made on 2026-12-28, with *Secret scanning* and its *Push protection* on as well.
 
+A branch of this repository is a maintainer's: it is checked, and never merged by itself. A person merges it.
+
 ```sh
 bin/test        # the whole suite, with no network and no GitHub
 bin/check-tree  # judges the catalog as committed
