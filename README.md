@@ -97,21 +97,14 @@ Entries merge with no person looking, so these settings are part of what keeps t
    - *Allow GitHub Actions to create and approve pull requests*: off.
 3. **No secrets and no collaborators.** In Settings › General › Pull Requests, *Allow squash merging* alone. Create the label `hold`. The account
    that owns this repository signs in with two factors: who writes on `main` decides what every Brain turns off.
-4. **A ruleset on `main` alone** (Settings › Rules › Rulesets, *Active*): *Restrict deletions* and *Block force pushes*. Do not require a pull
+4. **Make it public, with Actions still disabled.** On a free account a ruleset needs a public repository.
+5. **A ruleset on `main` alone** (Settings › Rules › Rulesets, *Active*): *Restrict deletions* and *Block force pushes*. GitHub locks the
+   repository for some seconds as it becomes public, and refuses the ruleset meanwhile: try again until it is there. Do not require a pull
    request, so that `removed.yaml` can change at once. Do not cover the branch `index`, which is replaced whole each time.
-5. **Make it public, enable Actions, and run `index` by hand** (Actions › `index` › *Run workflow*). The branch `index` must then hold `index.json`.
+6. **Enable Actions with the choices of step 2, read them again on the page, and run `index` by hand** (Actions › `index` › *Run workflow*). The
+   branch `index` must then hold `index.json`.
 
-Before the first pull request, read steps 2 and 4 again on the page. GitHub's documentation does not say whether all of them can be made
-while the repository is private on a free account, or with Actions disabled:
-
-- it describes the approval of step 2 for public repositories only;
-- it lists protected branches in private repositories as a feature of the paid plan, and says nothing of rulesets;
-- it says that push rulesets are turned off when a repository becomes public, and nothing of the branch ruleset of step 4;
-- choosing which actions are allowed may itself turn Actions on. While the repository is private that does no harm: no stranger can open a
-  pull request.
-
-What cannot be made before is made right after the repository becomes public, and before Actions is on. If a setting only shows with Actions
-on, turn it on, make the setting at once, and check that no pull request was opened meanwhile.
+So it was made on 2026-12-28, with *Secret scanning* and its *Push protection* on as well.
 
 ```sh
 bin/test        # the whole suite, with no network and no GitHub
