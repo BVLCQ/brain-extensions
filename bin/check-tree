@@ -6,7 +6,7 @@ begin
   git = Catalog::Git.new(Dir.pwd)
   tree = Catalog::Tree.new(git, git.run("rev-parse", "HEAD").strip)
   tree.index
-  missing = Catalog::Names::OFFICIAL - %w[ reports ] - tree.entries.select(&:official?).map(&:name)
+  missing = Catalog::Names::OFFICIAL - tree.entries.select(&:official?).map(&:name)
   Catalog.refuse "catalog: no entry for the official #{missing.join(", ")}" if missing.any?
   puts "#{tree.entries.size} entries, #{tree.community.size} of the community, #{tree.removed.size} removed."
 rescue Catalog::Refused => refused

@@ -7,6 +7,25 @@ class EntryTest < CatalogTest
     assert_equal({ "reads" => %w[ tasks people.read ], "hosts" => %w[ api.forno-demo.com ], "credential" => %w[ api.forno-demo.com ], "routines" => %w[ conferir ], "requires" => [], "requires_capability" => [], "skills" => %w[ conferir ] }, entry.data["asks"])
   end
 
+  # Brain holds the entry to the package, so a button that the entry does not say is no install. One with none is written as it always was.
+  def test_says_the_pages_it_puts_a_button_on_and_nothing_when_there_is_none
+    refute_match(/pages/, written)
+    @pin = package({ "screens.yml" => "list:\n  record: encomenda\npages:\n  person: listar\n  project: listar\n" })
+    assert_match(/^  skills: \["conferir"\]\n  pages: \["person","project"\]\n\z/, written)
+    entry = validate(propose)
+    assert_equal [ %w[ person project ], Catalog::Package::ASKS ], [ entry.data["asks"]["pages"], entry.data["asks"].keys ]
+    assert_equal %w[ person project ], entry.row["asks"]["pages"]
+    { "left out" => [ /^  pages.*\n/, "" ], "one of the two" => [ '["person","project"]', '["person"]' ], "none" => [ '["person","project"]', "[]" ] }.each do |what, (from, to)|
+      assert_refused(/not what bin\/entry writes/, what) { validate(propose(written.sub(from, to))) }
+    end
+
+    @pin = package({ "screens.yml" => "list:\n  record: encomenda\n" })
+    refute_match(/pages/, written)
+    [ "[person]", "{}", "person", "{\"a b\": listar}", "" ].each do |pages|
+      assert_refused(/screens.yml: pages/, pages) { written(package({ "screens.yml" => "pages: #{pages}\n" })) }
+    end
+  end
+
   def test_refuses_a_generated_field_typed_by_hand
     { "what it asks" => [ '["api.forno-demo.com"]', "[]" ], "the summary" => [ "antecipadas", "de sempre" ], "the version" => [ '"1.0.0"', '"1.0.1"' ], "a comment" => [ "# All below", "# Tudo abaixo" ],
       "the digest" => [ /sha256:.{8}/, "sha256:00000000" ], "a blank line" => [ "asks:", "\nasks:" ] }.each do |what, (from, to)|
@@ -19,6 +38,7 @@ class EntryTest < CatalogTest
     { "another format" => [ "format: 1", "format: 2", /format/ ], "a missing field" => [ /^digest.*\n/, "", /digest: missing/ ], "a field of its own" => [ /\z/, "html: x\n", /not a field/ ], "official" => [ '"community"', '"official"', /missing|not a field/ ],
       "a branch" => [ @pin, "main", /sha/ ], "a short commit" => [ @pin, @pin[0, 12], /sha/ ], "another host" => [ "https://github.com/", "https://plantada.example/", /repo/ ], "a user in the address" => [ "https://", "https://x@", /repo/ ],
       "another's repository" => [ REPO, REPO.sub("marina", "heitor"), /not marina-demo's own/ ], "a way out" => [ '"extensao"', '"../extensao"', /subdir/ ], "a git folder up" => [ '"extensao"', '"a/../../b"', /subdir/ ], "an option" => [ '"extensao"', '"--upload-pack=x"', /subdir/ ],
+      "two dots in a name" => [ '"extensao"', '"minha..extensao"', /subdir/ ], "a folder Brain does not list" => [ '"extensao"', "\"#{([ "a" * 50 ] * 4).join("/")}\"", /subdir/ ], "the top, said twice" => [ '"extensao"', '"./."', /subdir/ ], "a folder of the top's" => [ '"extensao"', '"./extensao"', /subdir/ ],
       "a text number" => [ "1001", '"1001"', /author_id/ ] }.each do |what, (from, to, why)|
       assert_refused(why, what) { Catalog::Entry.parse(text.sub(from, to), path: "catalog/encomendas.yaml") }
     end
@@ -53,6 +73,12 @@ class EntryTest < CatalogTest
       refute_match(/::|##\[|[\r\n\u2028]/, Catalog::Text.quote(words), words)
     end
     assert_equal "Pão: 12:30 #1 [x]", Catalog::Text.quote("Pão: 12:30 #1 [x]")
+  end
+
+  def test_shows_a_line_as_brain_does
+    [ "Pão `quente`", "Pão ‹quente›", "Pão ″", "\u00A0", "\u2003\u3000", "a\uFFFCb", "a\u17B4b", "a\u180Bb", "a\nb", "a" * 61, "", nil, 1 ].each { refute Catalog::Text.line?(it, 60), it.inspect }
+    [ "Pão d'água", "Encomendas – balcão", "a" * 60 ].each { assert Catalog::Text.line?(it, 60), it }
+    { "Pão ขนม" => true, "Еncomendas" => true, "パンの注文" => false, "パン 注文 café" => true, "Pão nº 1 ½" => false }.each { |title, mixed| assert_equal mixed, Catalog::Text.mixed?(title), title }
   end
 
   def test_refuses_a_name_that_is_or_reads_as_anothers

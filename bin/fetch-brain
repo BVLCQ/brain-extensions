@@ -1,0 +1,12 @@
+#!/usr/bin/env ruby
+# Brings the Brain that judges a package whole, at the commit of brain.json, with its gems, to the folder in BRAIN_DIR.
+require_relative "../lib/catalog"
+
+begin
+  dir = File.expand_path(ENV.fetch("BRAIN_DIR"))
+  Catalog::Brain.fetch(File.join(dir, "source"))
+  Catalog::Brain.new(dir).install_gems
+  puts "Brain #{Catalog::Brain.pin["commit"]} is in #{dir}."
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

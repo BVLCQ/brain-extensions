@@ -30,6 +30,14 @@ class MergeDecisionTest < CatalogTest
     end
   end
 
+  # README: a branch of this repository is a maintainer's, and a person merges it. A fork that is gone since is still no branch of it.
+  def test_leaves_a_branch_of_the_catalogs_own_for_a_person
+    head = propose
+    assert_stays(/a maintainer merges/, head, "a branch of the catalog's", pull: { "head" => { "sha" => head, "repo" => CATALOG } })
+    { "no word of where it is from" => { "head" => { "sha" => head } }, "no number" => { "head" => { "sha" => head, "repo" => {} } }, "no word of where it goes" => { "base" => { "ref" => "main" } } }.each { |what, facts| assert_stays(/does not say/, head, what, pull: facts) }
+    assert_equal head, decide(head, pull: { "head" => { "sha" => head, "repo" => nil } }).head
+  end
+
   def test_refuses_anything_but_one_plain_entry
     entry = written
     slack = catalog.read(catalog.item_at(@main, "catalog/slack.yaml").sha).force_encoding("UTF-8")
@@ -89,6 +97,34 @@ class MergeDecisionTest < CatalogTest
     assert_stays(/not what bin\/entry writes/, propose(written.sub('["api.forno-demo.com"]', "[]")), "a host left out")
   end
 
+  # The entry says what the package needs, so the job that writes, which has no Brain, knows too.
+  def test_refuses_one_that_needs_what_nobody_has
+    needing = ->(name) { propose(written(package(manifest: -> { it.sub("category:", "requires: {#{name}: '>=1.0'}\ncategory:") }))) }
+    assert_stays(/vitrine is not Brain's, nor another extension of the catalog/, needing.("vitrine"), "one that is not there")
+    assert_stays(/encomendas is not Brain's, nor another/, needing.("encomendas"), "itself")
+    assert decide(needing.("processes")).head, "an official"
+    first = @main
+    land(propose)
+    newer = written(package(manifest: -> { it.sub("1.0.0", "1.1.0").sub("category:", "requires: {encomendas: '>=1.0'}\ncategory:") }))
+    assert_stays(/encomendas is not Brain's, nor another/, propose(newer), "the version of itself that is there")
+    @main = first
+
+    vitrine = written(package(manifest: -> { it.sub("name: encomendas", "name: vitrine").sub("Encomendas do balcão", "Vitrine") }))
+    land(propose(vitrine, path: "catalog/vitrine.yaml"), "vitrine")
+    assert decide(needing.("vitrine")).head, "one of the catalog"
+
+    good = @main
+    needs_it = needing.("vitrine")
+    fake = Catalog::Brain.new(fake_brain)
+    judge = ->(text) { @main = commit("catalog", { "catalog/vitrine.yaml" => text }, from: good); Catalog::Validation.new(pull(needs_it), brain: fake, url: author_url, protocol: "file").run }
+    assert judge.(vitrine + "# x\n")
+    assert_refused(/requires: vitrine: the package is not the one admitted/) { judge.(vitrine.sub(/sha256:.{4}/, "sha256:0000")) }
+    @main = commit("catalog", { "catalog/vitrine.yaml" => vitrine.sub("requires: []", 'requires: ["balcao"]') }, from: good)
+    assert_stays(/balcao is not Brain's/, needing.("vitrine"), "one that needs what is not there")
+    @main = commit("catalog", { "removed.yaml" => "format: 1\nremoved:\n  - {name: vitrine, reason: parou}\n" }, from: good)
+    assert_stays(/vitrine is not Brain's/, needing.("vitrine"), "one that was removed")
+  end
+
   def test_refuses_more_than_an_authors_share
     share = (1..20).to_h { |n| [ "catalog/fornada#{"abcdefghijklmnopqrst"[n - 1] * 3}.yaml", written.sub('"encomendas"', "\"fornada#{"abcdefghijklmnopqrst"[n - 1] * 3}\"").sub("Encomendas do balcão", "Fornada #{n}") ] }
     @main = commit("catalog", share, from: @main)
@@ -121,7 +157,7 @@ class MergeDecisionTest < CatalogTest
     def decide(head, run: {}, pull: {})
       Catalog::MergeDecision.new(git: catalog, main: @main, url: author_url, protocol: "file",
         run: { "path" => ".github/workflows/validate.yml", "event" => "pull_request", "status" => "completed", "conclusion" => "success", "head_sha" => head }.merge(run),
-        pull: { "number" => 7, "state" => "open", "draft" => false, "base" => { "ref" => "main" }, "labels" => [], "user" => MARINA, "head" => { "sha" => head } }.merge(pull)).tap(&:head)
+        pull: { "number" => 7, "state" => "open", "draft" => false, "base" => { "ref" => "main", "repo" => CATALOG }, "labels" => [], "user" => MARINA, "head" => { "sha" => head, "repo" => FORK } }.merge(pull)).tap(&:head)
     end
 
     def assert_stays(why, head, what, **)
@@ -130,5 +166,5 @@ class MergeDecisionTest < CatalogTest
       assert_match why, decision.why, what
     end
 
-    def land(head) = @main = commit("catalog", { "catalog/encomendas.yaml" => catalog.read(catalog.item_at(head, "catalog/encomendas.yaml").sha) }, from: @main)
+    def land(head, name = "encomendas") = @main = commit("catalog", { "catalog/#{name}.yaml" => catalog.read(catalog.item_at(head, "catalog/#{name}.yaml").sha) }, from: @main)
 end

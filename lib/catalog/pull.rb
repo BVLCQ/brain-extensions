@@ -37,7 +37,7 @@ module Catalog
         Catalog.refuse "pull request: an entry is added or changed, never deleted; ask in an issue" unless %w[ A M ].include?(status)
         Catalog.refuse "pull request: the entry is not a plain file" unless mode_after == "100644" && [ "000000", "100644" ].include?(mode_before)
 
-        Catalog.refuse "pull request: the entry is larger than #{Entry::MAX_BYTES / 1024} KB" unless git.size(blob) <= Entry::MAX_BYTES
+        Catalog.refuse "pull request: the entry is larger than #{Entry::MAX_BYTES / 1024} KB" unless git.size(blob)&.<= Entry::MAX_BYTES
 
         Entry.parse(git.read(blob), path:)
       end

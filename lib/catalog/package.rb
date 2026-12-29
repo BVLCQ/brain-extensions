@@ -6,6 +6,11 @@ module Catalog
   # Brain (docs/spec/11-extensions.md in BVLCQ/Brain). Every Brain judges the whole package again before it loads it.
   class Package
     LAYOUT = %r{\A(?:extension\.yml|records\.yml|commands\.yml|screens\.yml|locales/pt-BR\.yml|mcp/prompts/[a-z][a-z0-9]{0,39}\.md|templates/[a-z][a-z0-9_]{0,39}\.liquid)\z}
+    # Every other folder is refused, an empty one too.
+    FOLDERS = %w[ mcp mcp/prompts locales templates ].freeze
+    # What a repository has at its top for whoever opens it, and is let be beside a package that is there: never read, and no part of it.
+    BESIDE = /\A(?:(?:README|LICENSE)(?:\.(?:md|txt))?|\.git[A-Za-z0-9._-]{1,40})\z/
+    TOP = "."
     MAX_FILES = 64
     MAX_BYTES = 1_048_576
     LIMITS = { "records.yml" => 262_144, "locales/pt-BR.yml" => 262_144 }.freeze
@@ -15,30 +20,66 @@ module Catalog
     KEYS = %w[ name version requires_brain title summary category requires enhances requires_capability reads routines egress credential declarative ].freeze
     VERSION = /\A(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\z/
     CATEGORIES = %w[ memory sources portfolio calendar reports operations install other ].freeze
-    WORD = /\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*\z/
+    CAPABILITY = /\A[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+\z/
+    # What of Brain's a package may say it reads, by itself or as `<area>.read`; the rest is `<extension>.<record>`, of one it requires or enhances.
+    READS = %w[ tasks areas people questions planning decisions wins shifts sources originals transcripts memory narratives ].freeze
     NEVER = %w[ notes one_to_ones private ].freeze
+    SCOPE = /\A([a-z][a-z0-9_]*)(?:\.([a-z][a-z0-9_]*))?\z/
+    # A routine, a command or a page, by its name.
+    PART = /\A(?![a-z0-9_]*html\z)[a-z][a-z0-9_]{0,39}\z/
+    ROUTINE_KEYS = %w[ name in command ].freeze
+    ROUTINE_IN = "auto_sync"
     LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
     HOST = /\A(?=.{1,253}\z)(?!.*(?:\A|\.)xn--)(?:#{LABEL}\.)+(?!(?:local|localhost|localdomain|internal|intranet|lan|home|corp|arpa)\z)[a-z]{2,63}\z/
     TITLE_MAX = 60
     SUMMARY_MAX = 300
     LIST_MAX = 32
     HOSTS_MAX = 8
+    WORD_MAX = 80
+    RANGE_MAX = 60
+    # A title that says it is Brain's own.
+    CLAIMS = /\bbrain\b|segundo\W*cerebro|\boffici?al\b|\boficial\b/i
+    # What an entry says a package asks for, in Brain's words.
+    ASKS = %w[ reads hosts credential routines requires requires_capability skills pages ].freeze
+    # What a manifest that leaves a key out says by it.
+    ABSENT = { "category" => "other", "requires" => {}, "enhances" => {}, "requires_capability" => [], "reads" => [], "egress" => [], "routines" => [] }.freeze
 
-    attr_reader :digest
+    attr_reader :digest, :texts
 
     def self.read(git, sha, subdir)
-      items = git.tree(sha, subdir) or Catalog.refuse("subdir: #{Text.quote(subdir)} is not a folder of the pinned commit")
-      Catalog.refuse "package: more than #{MAX_FILES} files" if items.size > MAX_FILES
+      git.bounded
+      folder = git.folder(sha, (subdir unless subdir == TOP)) or Catalog.refuse("subdir: #{Text.quote(subdir)} is not a folder of the pinned commit")
+      files, beside = files_in(git, folder).partition { |path, _| !(subdir == TOP && BESIDE.match?(path)) }
+      Catalog.refuse "package: more than #{MAX_FILES} files" if [ files, beside ].any? { it.size > MAX_FILES }
 
-      items.each do |item|
-        Catalog.refuse "package: #{Text.quote(item.path)} is not a plain file (a link, a program or a submodule)" unless item.file?
-        Catalog.refuse "package: #{Text.quote(item.path)} has no place in a package" unless LAYOUT.match?(item.path)
-        limit = item.path.end_with?(".liquid") ? MAX_TEMPLATE : LIMITS.fetch(item.path, MAX_FILE)
-        Catalog.refuse "package: #{item.path} is larger than #{limit / 1024} KB" unless item.size&.<= limit
+      sizes = files.map do |path, blob|
+        Catalog.refuse "package: #{Text.quote(path)} has no place in a package" unless LAYOUT.match?(path)
+        limit = path.end_with?(".liquid") ? MAX_TEMPLATE : LIMITS.fetch(path, MAX_FILE)
+        git.size(blob).tap { |size| Catalog.refuse "package: #{path} is larger than #{limit / 1024} KB" unless size&.<= limit }
       end
-      Catalog.refuse "package: larger than #{MAX_BYTES / 1024} KB in all" if items.sum(&:size) > MAX_BYTES
+      Catalog.refuse "package: larger than #{MAX_BYTES / 1024} KB in all" if sizes.sum > MAX_BYTES
 
-      new(items.to_h { [ it.path, git.read(it.sha).force_encoding(Encoding::UTF_8) ] })
+      new(files.to_h { |path, blob| [ path, git.read(blob).force_encoding(Encoding::UTF_8) ] })
+    end
+
+    # Each plain file under the folder, with its blob: [ [ path, sha ] ]. Anything else, but for a package's own folders, is refused.
+    def self.files_in(git, tree, within = nil)
+      git.entries(tree).flat_map do |mode, name, sha|
+        path = [ within, name ].compact.join("/")
+        next files_in(git, sha, path) if mode == Git::FOLDER && FOLDERS.include?(path)
+
+        Catalog.refuse "package: #{Text.quote(path)} is a folder that has no place in a package" if mode == Git::FOLDER
+        Catalog.refuse "package: #{Text.quote(path)} is not a plain file, of mode #{Git::FILE} (it is a link, a program, a submodule, or of an old git's mode)" unless mode == Git::FILE
+        [ [ path, sha ] ]
+      end
+    end
+    private_class_method :files_in
+
+    # The package of an entry the catalog has, or a refusal when it is not there any more as it was admitted.
+    def self.admitted(entry, url:, protocol:)
+      Git.pinned(url.(entry.data["repo"]), entry.data["sha"], protocol:) do |git|
+        read(git, entry.data["sha"], entry.data["subdir"]).tap { Catalog.refuse "the package is not the one admitted" unless it.digest == entry.data["digest"] }
+      end
     end
 
     def initialize(texts)
@@ -59,7 +100,19 @@ module Catalog
     private
       def asks
         { "reads" => list("reads"), "hosts" => list("egress"), "credential" => [ @manifest["credential"] ].compact, "routines" => list("routines").map { it["name"] },
-          "requires" => @manifest.fetch("requires", {}).keys, "requires_capability" => list("requires_capability"), "skills" => @texts.keys.filter_map { it[%r{\Amcp/prompts/(\w+)\.md\z}, 1] }.sort }
+          "requires" => @manifest.fetch("requires", {}).keys, "requires_capability" => list("requires_capability"), "skills" => @texts.keys.filter_map { it[%r{\Amcp/prompts/(\w+)\.md\z}, 1] }.sort,
+          **{ "pages" => pages }.reject { |_, places| places.empty? } }
+      end
+
+      # The pages of Brain's it puts a button on. An entry says them only when there is one: to Brain, one that does not say it says there is
+      # none. Which pages may have one is Brain's to judge.
+      def pages
+        screens = StrictYaml.load(@texts.fetch("screens.yml", "{}"), file: "screens.yml")
+        return [] unless screens.is_a?(Hash) && screens.key?("pages")
+
+        pages = screens["pages"]
+        Catalog.refuse "screens.yml: pages: use pages of Brain's, each with one of your commands" unless pages.is_a?(Hash) && pages.any? && pages.keys.all? { PART.match?(it) }
+        pages.keys
       end
 
       def list(key) = @manifest.fetch(key, [])
@@ -83,26 +136,39 @@ module Catalog
         ask("requires_brain", "a range, as in \">=3.0 <4\"") { range?(it) }
         ask("title", "one line of up to #{TITLE_MAX} characters, with no quotation mark and in one alphabet") { Text.line?(it, TITLE_MAX) && !Text.mixed?(it) }
         ask("summary", "one line of up to #{SUMMARY_MAX} characters, with no quotation mark") { Text.line?(it, SUMMARY_MAX) }
-        ask("category", "one of #{CATEGORIES.join(", ")}") { it.nil? || CATEGORIES.include?(it) }
+        ask("category", "one of #{CATEGORIES.join(", ")}") { CATEGORIES.include?(it) }
         ask("declarative", "what the package declares") { it.is_a?(Hash) }
         %w[ requires enhances ].each { |key| ask(key, "extensions by name, each with a range") { ranges?(it) } }
-        ask("requires_capability", "a list of capabilities") { words?(it) }
-        ask("reads", "a list of what it reads, and never notes, one_to_ones or private") { words?(it) && (it || []).none? { |word| NEVER.intersect?(word.split(".")) } }
+        ask("requires_capability", "a list of capabilities, each as in memory.recall") { words?(it, CAPABILITY) }
+        ask("reads", "a list of areas of Brain's (#{READS.join(", ")}), or records of an extension it requires or enhances, and never notes, one_to_ones or private") { words?(it, SCOPE) && it.all? { |scope| reads?(scope) } }
         ask("egress", "up to #{HOSTS_MAX} hosts on the internet, by name") { hosts?(it) }
         ask("credential", "one of its own hosts") { it.nil? || list("egress").include?(it) }
-        ask("routines", "a list of routines, each with a name") { routines?(it) }
-        Catalog.refuse "extension.yml: title: it says it is Brain's own" if @manifest["title"].unicode_normalize(:nfkd).gsub(/\p{Mn}/, "").match?(/\bbrain\b|segundo\W*cerebro|\boffici?al\b|\boficial\b/i)
+        ask("routines", "a list of routines, each with a name, `in: #{ROUTINE_IN}` and one of its commands") { routines?(it) }
+        Catalog.refuse "extension.yml: title: it says it is Brain's own" if @manifest["title"].unicode_normalize(:nfkd).gsub(/\p{Mn}/, "").match?(CLAIMS)
       end
 
-      def ask(key, wanted) = (yield(@manifest[key]) or Catalog.refuse("extension.yml: #{key}: use #{wanted}"))
+      # A key that is there with nothing in it is not one left out, but for `credential`.
+      def ask(key, wanted) = (yield(@manifest.fetch(key) { ABSENT[key] }) or Catalog.refuse("extension.yml: #{key}: use #{wanted}"))
       def many?(value) = value.is_a?(Array) && value.size <= LIST_MAX && value.uniq.size == value.size
-      def words?(value) = value.nil? || (many?(value) && value.all? { it.is_a?(String) && it.length <= 80 && WORD.match?(it) })
-      def hosts?(value) = value.nil? || (many?(value) && value.size <= HOSTS_MAX && value.all? { it.is_a?(String) && HOST.match?(it) })
-      def ranges?(value) = value.nil? || (value.is_a?(Hash) && value.size <= LIST_MAX && value.all? { |name, range| Names::SHAPE.match?(name) && range?(range) })
-      def routines?(value) = value.nil? || (many?(value) && value.all? { it.is_a?(Hash) && it["name"].is_a?(String) && it["name"].length <= 80 && WORD.match?(it["name"]) })
+      def words?(value, shape) = many?(value) && value.all? { it.is_a?(String) && it.length <= WORD_MAX && shape.match?(it) }
+      def hosts?(value) = many?(value) && value.size <= HOSTS_MAX && value.all? { it.is_a?(String) && HOST.match?(it) }
+      def ranges?(value) = value.is_a?(Hash) && value.size <= LIST_MAX && value.all? { |name, range| Names::SHAPE.match?(name) && range?(range) }
+
+      def reads?(scope)
+        area, part = scope.match(SCOPE).captures
+        return false if NEVER.intersect?([ area, part ])
+
+        READS.include?(area) ? [ nil, "read" ].include?(part) : !part.nil? && %w[ requires enhances ].any? { @manifest.fetch(it, {}).key?(area) }
+      end
+
+      # Each calls a command of the package's in Auto-sync's round. Whether that one may run with nobody there is Brain's to judge.
+      def routines?(value)
+        many?(value) && value.all? { it.is_a?(Hash) && (it.keys - ROUTINE_KEYS).empty? && it.values_at("name", "command").all? { |name| name.is_a?(String) && PART.match?(name) } && it["in"] == ROUTINE_IN } &&
+          value.uniq { it["name"] }.size == value.size
+      end
 
       def range?(value)
-        Text.line?(value, 60) && Gem::Requirement.new(*value.split) && true
+        Text.line?(value, RANGE_MAX) && Gem::Requirement.new(*value.split) && true
       rescue Gem::Requirement::BadRequirementError
         false
       end

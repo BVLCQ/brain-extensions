@@ -14,12 +14,15 @@ module Catalog
 
     LOGIN = /\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\z/
     REPO = %r{\Ahttps://github\.com/([A-Za-z0-9-]{1,39})/(?!\.{1,2}\z)(?!.*\.git\z)[A-Za-z0-9._-]{1,100}\z}
-    SUBDIR = %r{\A(?:(?!\.{1,2}(?:/|\z))(?!-)[A-Za-z0-9._-]{1,60})(?:/(?!\.{1,2}(?:/|\z))[A-Za-z0-9._-]{1,60}){0,5}\z}
+    # `.` is the top of the repository. Brain leaves out of its store a longer one, or one with two dots together anywhere.
+    SUBDIR = %r{\A(?:\.|(?=.{1,200}\z)(?!.*\.\.)(?!-)(?!\.(?:/|\z))[A-Za-z0-9._-]{1,60}(?:/(?!\.(?:/|\z))[A-Za-z0-9._-]{1,60}){0,5})\z}
     GIVEN = %w[ author author_id repo sha subdir ].freeze
     GENERATED = %w[ name digest version requires_brain title summary category asks ].freeze
     FIELDS = ([ "format", "tier" ] + GIVEN + GENERATED).freeze
     # An official one says where it is, and has no pin: it comes inside Brain's own release.
     OFFICIAL_FIELDS = %w[ format tier name repo subdir title summary category ].freeze
+    # Brain holds its own summaries to no length.
+    OFFICIAL_SUMMARY_MAX = 600
     OFFICIAL_REPO = "https://github.com/BVLCQ/Brain"
 
     attr_reader :data
@@ -57,7 +60,7 @@ module Catalog
       def judge_official
         fields(OFFICIAL_FIELDS)
         refuse "tier: only an extension Brain ships is official" unless Names::OFFICIAL.include?(name) && data["repo"] == OFFICIAL_REPO && data["subdir"] == "extensions/#{name}"
-        refuse "title, summary: one line each" unless Text.line?(data["title"], 60) && Text.line?(data["summary"], 300)
+        refuse "title, summary: one line each" unless Text.line?(data["title"], 60) && Text.line?(data["summary"], OFFICIAL_SUMMARY_MAX)
         refuse "category: not one of Brain's" unless Package::CATEGORIES.include?(data["category"])
       end
 
@@ -69,7 +72,7 @@ module Catalog
         refuse "repo: https://github.com/<you>/<repository>" unless matches?("repo", REPO)
         refuse "repo: it is not #{data["author"]}'s own" unless data["repo"][REPO, 1].casecmp?(data["author"])
         refuse "sha: the whole commit, 40 characters" unless matches?("sha", Git::SHA)
-        refuse "subdir: the package's folder in the repository" unless matches?("subdir", SUBDIR)
+        refuse "subdir: the package's folder in the repository, or . for its top" unless matches?("subdir", SUBDIR)
         refuse "version: three numbers, as in 1.0.0" unless matches?("version", Package::VERSION)
         refuse "digest: written by bin/entry" unless matches?("digest", /\Asha256:[0-9a-f]{64}\z/)
         refuse "asks, summary: together they take more than #{MAX_ROW} bytes of the index; ask for less, or say it shorter" if JSON.generate(row).bytesize > MAX_ROW

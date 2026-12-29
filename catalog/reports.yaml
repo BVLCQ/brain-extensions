@@ -1,0 +1,9 @@
+# Ships with Brain, and is installed and updated by its releases: no pin.
+format: 1
+name: reports
+tier: official
+repo: "https://github.com/BVLCQ/Brain"
+subdir: "extensions/reports"
+title: "Relatórios"
+summary: "A semana, o recap do mês, um período, um projeto, uma pessoa ou o painel, com os números do dia, para abrir aqui ou mandar a alguém."
+category: reports

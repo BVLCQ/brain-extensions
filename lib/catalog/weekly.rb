@@ -7,9 +7,7 @@ module Catalog
     # { name => why }
     def dead
       @entries.filter_map do |entry|
-        Git.pinned(@url.(entry.data["repo"]), entry.data["sha"], protocol: @protocol) do |git|
-          Catalog.refuse "the package is not the one admitted" unless Package.read(git, entry.data["sha"], entry.data["subdir"]).digest == entry.data["digest"]
-        end
+        Package.admitted(entry, url: @url, protocol: @protocol)
         nil
       rescue Refused => refused
         [ entry.name, refused.message ]

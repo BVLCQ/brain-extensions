@@ -44,6 +44,21 @@ class WorkflowsTest < Minitest::Test
     refute(jobs["check"]["permissions"].value?("write"))
   end
 
+  # Brain's gems run only where nothing can be written, and the Brain that is asked has no token of the job's.
+  def test_brings_brain_only_to_jobs_that_read
+    with_brain = FILES.flat_map do |name, text|
+      Psych.safe_load(text)["jobs"].filter_map do |job, spec|
+        bring = spec.fetch("steps", []).find { it["run"] == "bin/fetch-brain" } or next
+        assert_equal({ "BRAIN_DIR" => "${{ runner.temp }}/brain" }, bring["env"], "#{name}/#{job}")
+        assert_equal bring["env"]["BRAIN_DIR"], spec["steps"].last.dig("env", "BRAIN_DIR"), "#{name}/#{job}"
+        refute spec.fetch("permissions", {}).value?("write"), "#{name}/#{job}"
+        "#{name}/#{job}"
+      end
+    end
+    assert_equal %w[ merge/check validate/entry validate/suite ], with_brain.sort
+    assert_equal "bin/follow-brain check", Psych.safe_load(FILES.fetch("weekly")).dig("jobs", "brain", "steps").last["run"]
+  end
+
   def test_keeps_nothing_between_runs
     FILES.each { |name, text| refute_match(/cache|upload-artifact|download-artifact/i, text.gsub("RUNNER_TOOL_CACHE", ""), name) }
   end

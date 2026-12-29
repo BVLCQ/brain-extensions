@@ -26,6 +26,7 @@ asks:
   requires: []
   requires_capability: []
   skills: []
+  pages: ["person"]
 ```
 
 | Field | What it is |
@@ -35,17 +36,26 @@ asks:
 | `author`, `author_id` | the GitHub login and account number of who opens the pull request. The number is what counts: a login can change hands |
 | `repo` | `https://github.com/<author>/<repository>`, the author's own |
 | `sha` | the whole commit. Never a branch or a tag |
-| `subdir` | the package's folder in the repository |
+| `subdir` | the package's folder in the repository, up to 200 characters, or `.` for its top |
 | `digest` | SHA-256 over every file of the package, sorted by path: `<bytes>:<path><bytes>:<content>` for each. Brain counts the same and refuses a package that differs |
 | `version`, `requires_brain`, `title`, `summary`, `category` | from `extension.yml`. The catalog requires a title and a summary |
-| `asks` | what a person reads before installing: what it reads of theirs, the hosts it reaches, the one it holds a key for, what it runs by itself, the extensions and capabilities it needs, and its skills |
+| `asks` | what a person reads before installing: what it reads of theirs, the hosts it reaches, the one it holds a key for, what it runs by itself, the extensions and capabilities it needs, its skills, and the pages of Brain's it puts a button on |
+| `asks.pages` | from `pages` in `screens.yml`: `person`, `project`. Left out when the package has none, and then the entry is as it was before there were buttons. A Brain that knows them refuses to install a package whose entry keeps silent about one (`install_differs`); an older one passes over the line |
 
 ## The package
 
-The rules are Brain's own ([docs/spec/11-extensions.md](https://github.com/BVLCQ/Brain/blob/main/docs/spec/11-extensions.md)). This
-catalog holds those that need no Brain: the closed list of files, their sizes (64 files, 1 MB in all, 64 KB each, 256 KB for
-`records.yml` and `locales/pt-BR.yml`, 16 KB for a template), plain files only, strict YAML, and the manifest's keys. What the records,
-commands, screens and skills say is judged by each Brain when it loads the package, and one that fails there does not load.
+The rules are Brain's own ([docs/spec/11-extensions.md](https://github.com/BVLCQ/Brain/blob/main/docs/spec/11-extensions.md)), held twice:
+
+- **Written again here**, in `lib/catalog`, those that need no Brain: the closed list of files, their sizes (64 files, 1 MB in all, 64 KB each,
+  256 KB for `records.yml` and `locales/pt-BR.yml`, 16 KB for a template), plain files only and no other folder, strict YAML, the manifest's
+  keys and what each may say. They are what `bin/entry` and the job that merges have. `brain.json` has the digest of each of Brain's files they came from.
+- **By Brain itself**, all of them: what the records, commands, screens and skills say too. The jobs `entry` and `check` run `brain extensions
+  validate` of the commit in `brain.json`, and ask again with what the package needs of the catalog beside it, when it
+  needs any. Each Brain judges the package once more before it loads it.
+
+At the top of a repository, and there alone, these plain files are passed over, never read and no part of the digest: `README` and `LICENSE`, bare or
+as `.md` or `.txt`, and those whose names begin with `.git`. A file manager's files (`.DS_Store`) are refused, as they are by Brain when it reads a
+repository; it passes over them only in a folder of the person's own computer.
 
 # `removed.yaml`
 

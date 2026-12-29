@@ -16,8 +16,14 @@ at which exact commit.
 You need a **declarative** extension: a folder of text files (`extension.yml`, `records.yml`, `commands.yml`, `screens.yml`,
 `locales/pt-BR.yml`, skills in `mcp/prompts/`, templates in `templates/`). An extension that carries code is not accepted here.
 
-1. Put the package in a folder of its own in a **public repository of your own account**. The folder holds the package and nothing
-   else: a README goes beside the folder, not in it. Commit and push.
+1. Put the package in a **public repository of your own account**, at its top or in a folder of its own. At the top it may have beside it a
+   `README` and a `LICENSE` (bare, `.md` or `.txt`) and git's own files (`.gitignore`, `.gitattributes`): Brain passes over them and never installs
+   them. Nothing else goes there, a `.github` folder and a file manager's `.DS_Store` included. A folder of its own holds the package and
+   nothing else, and the rest of the repository is not looked at. Commit and push.
+
+   Where you have Brain, `brain extensions validate <folder>` says what is wrong before you publish, by the rules that hold here. It judges a
+   folder of your computer, so ask it of one with the package alone: a README beside it is refused there. What it cannot tell is whether the name
+   and the title are free, or read like another's.
 2. Fork this repository, clone your fork, and write your entry. It needs Ruby 4.0, with no gem, git, and the `timeout` program (Linux has it;
    on a Mac without it, `brew install coreutils` and put its `gnubin` folder in your `PATH`):
 
@@ -25,12 +31,14 @@ You need a **declarative** extension: a folder of text files (`extension.yml`, `
    bin/entry https://github.com/marina-demo/encomendas 0123456789abcdef0123456789abcdef01234567 extensao
    ```
 
+   The last word is the package's folder, or `.` when it is at the top.
+
    It fetches that commit, judges the package, and writes `catalog/encomendas.yaml`. Do not edit the file: what it says about your
-   extension (its title, what it reads, which hosts it reaches) is read from the package, and a change by hand is refused.
+   extension (its title, what it reads, which hosts it reaches, where it puts a button) is read from the package, and a change by hand is refused.
 3. Commit that one file and open a pull request.
 
 **When the check is green the pull request merges by itself; nobody approves it.** When it is red, the
-log of the job `entry` says what to fix. If this is your first contribution on GitHub, the check waits until a maintainer lets it start.
+log of the job `entry` says what to fix; where it says "Brain refuses it", the words are Brain's own. If this is your first contribution on GitHub, the check waits until a maintainer lets it start.
 
 ### Publish a new version
 
@@ -45,6 +53,9 @@ new commit is always a new version. Nobody's extension updates by itself: each p
   not enough;
 - a package with code, links, programs, hidden characters, tokens, keys, e-mail addresses or CPF numbers;
 - a manifest that asks for `notes`, `one_to_ones` or `private`, or for a host written in numbers;
+- a package Brain itself would not load, whatever the reason: the check runs `brain extensions validate` on it;
+- a package that needs (`requires`) an extension that is neither Brain's own nor in the catalog: publish that one first;
+- a repository Brain would not read: more than 32 MB, or 50,000 files and folders, at that commit;
 - an entry that asks for so much that it takes more than 4,000 bytes of the index;
 - more than 20 extensions of one author.
 
@@ -80,6 +91,10 @@ are not installed from this catalog.
   re-run `validate` on each one that should merge.
 - **Weekly check:** a red run of `weekly` names the entries whose commit is gone. It removes nothing. GitHub turns a schedule off after
   60 days with no activity in the repository; press *Enable workflow* on its page if that happens.
+- **Follow Brain:** the rules on files and on the manifest are written again here, in Ruby with no gem, and all of Brain's rules are asked of Brain
+  itself, at the commit in `brain.json`. When `weekly`'s job `brain` is red, Brain changed a file those rules came from. Read what changed at the
+  address it prints, carry it over to `lib/catalog`, run `bin/follow-brain pin`, and open a pull request: the job `suite` then holds each
+  rule here against that Brain. Move the pin also when Brain lets packages do something new, or their check goes on refusing it.
 - **Change the code here:** use a branch of this repository. The job `suite` must be green, and you merge by hand.
 
 ### The repository's settings
@@ -106,9 +121,14 @@ Entries merge with no person looking, so these settings are part of what keeps t
 
 So it was made on 2026-12-28, with *Secret scanning* and its *Push protection* on as well.
 
-A branch of this repository is a maintainer's: it is checked, and never merged by itself. A person merges it.
+A branch of this repository is a maintainer's: it is checked, and never merged by itself, an entry in it included. A person merges it.
 
 ```sh
-bin/test        # the whole suite, with no network and no GitHub
-bin/check-tree  # judges the catalog as committed
+bin/test                 # the suite, with no network and no GitHub; it skips the tests that need Brain
+bin/check-tree           # judges the catalog as committed
+bin/follow-brain check   # whether Brain changed a file whose rules are here
+
+export BRAIN_DIR=/tmp/brain-of-the-catalog
+bin/fetch-brain          # brings Brain and its gems there, and then
+bin/test                 # is the whole suite
 ```

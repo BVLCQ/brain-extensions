@@ -6,7 +6,7 @@ begin
   git = Catalog::Git.new(Dir.pwd)
   git.bring(ENV.fetch("HEAD_SHA"))
   pull = Catalog::Pull.new(git:, main: git.run("rev-parse", "HEAD").strip, head: ENV.fetch("HEAD_SHA"), author: ENV.fetch("AUTHOR"), author_id: Integer(ENV.fetch("AUTHOR_ID")))
-  entry = Catalog::Validation.new(pull).run
+  entry = Catalog::Validation.new(pull, brain: Catalog::Brain.new(ENV.fetch("BRAIN_DIR"))).run
   puts "#{entry.name} #{entry.version}: the entry is good."
 rescue Catalog::Refused => refused
   abort "Refused. #{refused.message}"
