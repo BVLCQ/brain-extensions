@@ -9,7 +9,7 @@ module Catalog
     attr_reader :why
 
     # `run` is the validation run that ended and `pull` the pull request, as GitHub's API gives them; `git` holds both commits.
-    # `source` is a test's (Validation).
+    # `source` is Validation's: the Brain that judges too, and what a test puts in the place of the network.
     def initialize(run:, pull:, git:, main:, **source)
       @run, @pull, @git, @main, @source = run, pull, git, main, source
     end

@@ -31,8 +31,13 @@ jobs:
           ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
           test -n "$ruby_bin"
           echo "$ruby_bin" >> "$GITHUB_PATH"
+      - name: Bring the Brain that judges, at the commit of brain.json
+        env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
+        run: bin/fetch-brain
       - name: Judge the entry, with main's code
         env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
@@ -51,4 +56,10 @@ jobs:
           test -n "$ruby_bin"
           echo "$ruby_bin" >> "$GITHUB_PATH"
       - run: bin/check-tree
-      - run: bin/test
+      - name: Bring the Brain that judges, at the commit of brain.json
+        env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
+        run: bin/fetch-brain
+      - env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
+        run: bin/test

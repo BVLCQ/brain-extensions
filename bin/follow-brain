@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# Whether the rules written again in lib/catalog are still those of Brain's files they came from.
+#
+#   bin/follow-brain check   names the files that changed on Brain's main since brain.json was written; red when there is one
+#   bin/follow-brain pin     writes brain.json anew, once a person carried over what changed; test/brain_rules_test.rb then holds the two together
+require_relative "../lib/catalog"
+
+abort "usage: bin/follow-brain check|pin" unless %w[ check pin ].include?(step = ARGV.first)
+
+begin
+  commit, files = Catalog::Brain.now
+  gone = files.select { |_, digest| digest.nil? }.keys
+  parted = Catalog::Brain.parted(files)
+  parted.each { puts "changed: #{it}" }
+  puts "#{Catalog::Brain::REPO}/compare/#{Catalog::Brain.pin["commit"]}...#{commit}" if parted.any?
+  if step == "pin"
+    Catalog.refuse "gone from Brain, so say in lib/catalog/brain.rb where it went: #{gone.join(", ")}" if gone.any?
+    Catalog::Brain.write_pin(commit, files)
+    puts "brain.json is at #{commit}."
+  elsif parted.any?
+    abort "Brain moved. Carry over what changed, then bin/follow-brain pin."
+  else
+    puts "The rules here are of the files Brain has today."
+  end
+rescue Catalog::Refused => refused
+  abort "Refused. #{refused.message}"
+end

@@ -26,7 +26,7 @@ class TreeTest < CatalogTest
   def test_holds_the_catalog_as_it_is_published
     root = File.expand_path("..", __dir__)
     entries = Dir[File.join(root, "catalog/*")].map { Catalog::Entry.parse(File.read(it), path: "catalog/#{File.basename(it)}") }
-    assert_equal Catalog::Names::OFFICIAL - %w[ reports ], entries.select(&:official?).map(&:name).sort
+    assert_equal Catalog::Names::OFFICIAL, entries.select(&:official?).map(&:name).sort
     Catalog::RemovedList.parse(File.read(File.join(root, "removed.yaml")))
   end
 

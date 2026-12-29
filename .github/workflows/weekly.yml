@@ -1,4 +1,4 @@
-# Whether each entry can still be installed. Red names the dead ones; it removes nothing.
+# Whether each entry can still be installed, and the rules here are still Brain's. Red names what is dead or changed; it removes nothing.
 name: weekly
 
 on:
@@ -24,3 +24,19 @@ jobs:
           test -n "$ruby_bin"
           echo "$ruby_bin" >> "$GITHUB_PATH"
       - run: bin/weekly
+
+  # Whether Brain changed a file whose rules are written again here.
+  brain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Use the Ruby the runner already has
+        run: |
+          ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
+          test -n "$ruby_bin"
+          echo "$ruby_bin" >> "$GITHUB_PATH"
+      - run: bin/follow-brain check

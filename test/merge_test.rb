@@ -31,6 +31,21 @@ class MergeTest < CatalogTest
     end
   end
 
+  # Brain is asked before the job that writes, which has none: what it refuses never gets there.
+  def test_check_asks_brain_and_merge_has_none
+    head = propose
+    File.write(File.join(fake_brain, "refusal"), JSON.generate("ok" => false, "error" => { "code" => "validation", "message" => "O arquivo “commands.yml” não serve.\n::set-output name=ready::yes" }))
+    out, sent, ready = merge("check", head)
+    assert_match(/#7: stays open\. package: Brain refuses it: O arquivo “commands.yml” não serve\.\?: :set-output/, out)
+    assert_equal [ [], "ready=no\n" ], [ sent, ready ]
+    refute_match(/^::/, out)
+
+    out, status = run_merge("check", brain: nil)
+    refute status.success?, out
+    FileUtils.rm_rf(File.join(@root, "brain"))
+    assert_equal 1, merge("merge", head, brain: nil)[1].size
+  end
+
   def test_merges_the_authors_own_of_two_pull_requests_at_one_commit
     head = propose
     out, sent, = merge("merge", head, others: [ { "number" => 6, "user" => IMPOSTOR } ])
@@ -40,7 +55,7 @@ class MergeTest < CatalogTest
 
   private
     # What it printed, what it sent GitHub that is no question, and what it told the next job.
-    def merge(step, head, run: {}, others: [], **pull)
+    def merge(step, head, run: {}, others: [], brain: File.join(@root, "brain"), **pull)
       job, sent, output, answers = %w[ job sent output answers ].map { File.join(@root, it) }
       FileUtils.rm_rf([ job, sent, output ])
       git("catalog", "update-ref", "refs/heads/main", @main)
@@ -50,9 +65,16 @@ class MergeTest < CatalogTest
       ours = { "number" => 7, "state" => "open", "draft" => false, "base" => { "ref" => "main" }, "labels" => [], "user" => MARINA, "head" => { "sha" => head } }.merge(pull.transform_keys(&:to_s))
       File.write(answers, JSON.generate("pulls" => [ *others.map { ours.merge(it) }, ours ],
         "actions/runs" => { "path" => ".github/workflows/validate.yml", "event" => "pull_request", "status" => "completed", "conclusion" => "success", "head_sha" => head }.merge(run)))
-      out, status = Open3.capture2e({ "FAKE_ANSWERS" => answers, "FAKE_SENT" => sent, "FAKE_AUTHOR" => author_url.(nil), "GITHUB_OUTPUT" => output, "GITHUB_REPOSITORY" => "BVLCQ/brain-extensions", "GITHUB_TOKEN" => "x", "RUN_ID" => "1" },
-        RbConfig.ruby, "-r", File.expand_path("fake_github.rb", __dir__), File.expand_path("../bin/merge", __dir__), step, chdir: job)
+      fake_brain if brain
+      out, status = run_merge(step, brain:)
       assert status.success?, out
-      [ out.force_encoding("UTF-8"), File.exist?(sent) ? File.readlines(sent).map { JSON.parse(it) } : [], File.read(output) ]
+      [ out, File.exist?(sent) ? File.readlines(sent).map { JSON.parse(it) } : [], File.read(output) ]
+    end
+
+    def run_merge(step, brain:)
+      job, sent, output, answers = %w[ job sent output answers ].map { File.join(@root, it) }
+      out, status = Open3.capture2e({ "FAKE_ANSWERS" => answers, "FAKE_SENT" => sent, "FAKE_AUTHOR" => author_url.(nil), "GITHUB_OUTPUT" => output, "GITHUB_REPOSITORY" => "BVLCQ/brain-extensions", "GITHUB_TOKEN" => "x", "RUN_ID" => "1", "BRAIN_DIR" => brain },
+        RbConfig.ruby, "-r", File.expand_path("fake_github.rb", __dir__), File.expand_path("../bin/merge", __dir__), step, chdir: job)
+      [ out.force_encoding("UTF-8"), status ]
     end
 end

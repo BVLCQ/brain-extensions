@@ -77,14 +77,29 @@ class CatalogTest < Minitest::Test
   def author_url = ->(_repo) { "file://#{File.join(@root, "author")}" }
 
   # What bin/entry writes for the pin.
-  def written(pin = @pin, author: MARINA, repo: REPO)
-    given = { "author" => author["login"], "author_id" => author["id"], "repo" => repo, "sha" => pin, "subdir" => "extensao" }
-    Catalog::Git.pinned(author_url.(repo), pin, protocol: "file") { Catalog::Entry.render(given, Catalog::Package.read(it, pin, "extensao")) }
+  def written(pin = @pin, author: MARINA, repo: REPO, subdir: "extensao")
+    given = { "author" => author["login"], "author_id" => author["id"], "repo" => repo, "sha" => pin, "subdir" => subdir }
+    Catalog::Git.pinned(author_url.(repo), pin, protocol: "file") { Catalog::Entry.render(given, Catalog::Package.read(it, pin, subdir)) }
   end
 
   def pull(head, author: MARINA, main: @main) = Catalog::Pull.new(git: catalog, main:, head:, author: author["login"], author_id: author["id"])
   def validate(head, **) = Catalog::Validation.new(pull(head, **), url: author_url, protocol: "file").run
   def propose(text = written, path: "catalog/encomendas.yaml", from: @main) = commit("catalog", { path => text }, from:)
+
+  # A Brain whose `extensions validate` counts the digest as Brain's does, writes what it was asked in `asked`, and refuses when `refusal` is there.
+  def fake_brain
+    dir = File.join(@root, "brain")
+    FileUtils.mkdir_p(File.join(dir, "source/bin"))
+    File.write(File.join(dir, "source/bin/brain"), <<~RUBY)
+      require "digest"; require "json"
+      files = Dir.glob("**/*.*", base: ARGV[2]).to_h { [ it, File.binread(File.join(ARGV[2], it)) ] }
+      digest = Digest::SHA256.hexdigest(files.sort.flatten.map { "\#{it.bytesize}:\#{it}" }.join)
+      File.write(#{File.join(dir, "asked").inspect}, JSON.generate("arguments" => ARGV, "environment" => ENV.keys, "modes" => files.keys.to_h { [ it, File.stat(File.join(ARGV[2], it)).mode.to_s(8) ] }))
+      refusal = #{File.join(dir, "refusal").inspect}
+      puts File.exist?(refusal) ? File.read(refusal) : JSON.generate("ok" => true, "data" => { "digest" => "sha256:\#{digest}" })
+    RUBY
+    dir
+  end
 
   def in_environment(changes)
     before = changes.to_h { |name, _| [ name, ENV[name] ] }

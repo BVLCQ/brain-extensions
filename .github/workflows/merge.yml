@@ -31,8 +31,13 @@ jobs:
           ruby_bin="$(find "$RUNNER_TOOL_CACHE"/Ruby -maxdepth 3 -path "*/4.0.*/x64/bin" | sort -V | tail -n 1)"
           test -n "$ruby_bin"
           echo "$ruby_bin" >> "$GITHUB_PATH"
+      - name: Bring the Brain that judges, at the commit of brain.json
+        env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
+        run: bin/fetch-brain
       - id: judge
         env:
+          BRAIN_DIR: ${{ runner.temp }}/brain
           RUN_ID: ${{ github.event.workflow_run.id }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bin/merge check

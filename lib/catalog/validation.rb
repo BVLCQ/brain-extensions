@@ -1,8 +1,9 @@
 module Catalog
   # Whether an entry may be in the catalog. Two halves: whose it is, which asks nothing of the network, and what it points at.
   class Validation
-    def initialize(pull, url: ->(repo) { repo }, protocol: "https")
-      @pull, @url, @protocol = pull, url, protocol
+    # `brain` is asked of the package too, last of all (Brain): nil where none is at hand.
+    def initialize(pull, brain: nil, url: ->(repo) { repo }, protocol: "https")
+      @pull, @brain, @url, @protocol = pull, brain, url, protocol
     end
 
     def run
@@ -37,6 +38,8 @@ module Catalog
         package = Package.read(git, entry.data["sha"], entry.data["subdir"])
         written = @pull.git.read(@pull.git.item_at(@pull.head, @pull.path).sha).force_encoding(Encoding::UTF_8)
         Catalog.refuse "#{@pull.path}: it is not what bin/entry writes of the pinned commit; run it again and commit the file as it is" unless written == Entry.render(entry.given, package)
+
+        @brain&.judge(entry.name, package)
       end
     end
 
