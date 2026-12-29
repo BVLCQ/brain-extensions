@@ -28,8 +28,9 @@ class BrainRulesTest < CatalogTest
 
   def test_says_each_rule_as_brain_does
     ours = {
-      "LAYOUT" => Rules::LAYOUT, "MAX_FILES" => Rules::MAX_FILES, "MAX_BYTES" => Rules::MAX_BYTES, "MAX_FILE" => Rules::MAX_FILE, "LIMITS" => Rules::LIMITS, "MAX_TEMPLATE" => Rules::MAX_TEMPLATE,
+      "LAYOUT" => Rules::LAYOUT, "FOLDERS" => Rules::FOLDERS, "MAX_FILES" => Rules::MAX_FILES, "MAX_BYTES" => Rules::MAX_BYTES, "MAX_FILE" => Rules::MAX_FILE, "LIMITS" => Rules::LIMITS, "MAX_TEMPLATE" => Rules::MAX_TEMPLATE,
       "BESIDE" => Rules::BESIDE, "MAX_FETCHED" => Hub::MAX_FETCHED * 1024 * 1024, "MAX_OBJECTS" => Hub::MAX_OBJECTS, "MAX_WHOLE" => Hub::MAX_WHOLE, "LARGEST" => Hub::LARGEST,
+      "FILE" => Hub::FILE, "FOLDER" => Hub::FOLDER, "MAX_OBJECT" => Hub::MAX_OBJECT, "LONGEST_NAME" => Hub::LONGEST_NAME,
       "KEYS" => Rules::KEYS, "READS" => Rules::READS, "NEVER" => Rules::NEVER, "SCOPE" => Rules::SCOPE, "TITLE_MAX" => Rules::TITLE_MAX, "SUMMARY_MAX" => Rules::SUMMARY_MAX, "LIST_MAX" => Rules::LIST_MAX, "HOSTS_MAX" => Rules::HOSTS_MAX,
       "NAME" => Catalog::Names::SHAPE, "CAPABILITY" => Rules::CAPABILITY, "HOST" => Rules::HOST, "CATEGORIES" => Rules::CATEGORIES, "ROUTINE_KEYS" => Rules::ROUTINE_KEYS, "ROUTINE_INS" => [ Rules::ROUTINE_IN ], "PART" => Rules::PART,
       "VERSION" => Rules::VERSION, "RANGE_MAX" => Rules::RANGE_MAX, "WORD_MAX" => Rules::WORD_MAX, "UNSEEN" => Texts::UNSEEN, "PRIVATE" => Texts::PRIVATE.values, "CLAIMS" => Rules::CLAIMS, "RESERVED" => Catalog::Names::RESERVED, "OURS" => Catalog::Names::OURS,
@@ -39,6 +40,23 @@ class BrainRulesTest < CatalogTest
     theirs = ask({})["rules"]
     assert_equal ours.keys.sort, theirs.keys.sort
     ours.each { |rule, value| assert_equal JSON.parse(JSON.generate(plain(value))), theirs[rule], rule }
+  end
+
+  # What a person looked at is what those files are at the very commit that judges.
+  def test_pins_the_files_of_its_own_commit
+    pin = Catalog::Brain.pin
+    source = Hub.new(File.join(ENV["BRAIN_DIR"], "source"))
+    assert_equal pin["files"], pin["files"].to_h { |file, _| [ file, source.run("rev-parse", "#{pin["commit"]}:#{file}").strip ] }
+  end
+
+  # What Brain makes of the bytes of a commit, by its own reader.
+  def test_reads_a_repository_as_brain_does
+    cases = odd_repositories
+    read = ask({}, repositories: cases.values.map { |sha, subdir, _| { "repository" => File.join(@root, "author"), "sha" => sha, "subdir" => subdir } })["read"]
+    cases.zip(read) do |(what, (sha, subdir, taken)), answer|
+      assert_equal taken, answer.key?("digest"), "#{what}: #{answer}"
+      assert_equal answer["digest"], Hub.pinned(author_url.(nil), sha, protocol: "file") { Rules.read(it, sha, subdir) }.digest, what if taken
+    end
   end
 
   def test_lists_the_officials_brain_ships_in_its_words
@@ -92,6 +110,23 @@ class BrainRulesTest < CatalogTest
     entry = Catalog::Validation.new(pull(propose(written(pin, subdir: "."))), brain: @brain, url: author_url, protocol: "file").run
     assert_equal [ "encomendas", "." ], entry.data.values_at("name", "subdir")
     assert_refused(/Brain refuses it: O arquivo “commands\.yml”/) { @brain.judge("encomendas", Catalog::Package.new(skeleton { it.sub("create, revise", "create, apagar") })) }
+  end
+
+  # One that needs another of the catalog has all of Brain's checks too, with that one beside it: its link is to a record of the other's.
+  def test_asks_brain_whole_of_one_that_needs_another
+    named = ->(files) { files.transform_values { it.gsub("encomendas", "vitrine").gsub("Encomendas", "Vitrine").gsub("ENCOM", "VITR") } }
+    vitrine = commit("author", named.(skeleton), from: nil)
+    @main = propose(written(vitrine, subdir: "."), path: "catalog/vitrine.yaml")
+    needing = skeleton({ "records.yml" => skeleton["records.yml"].sub(/^  fields:\n/, "\\0    vitrine: { type: link, to: VITR }\n"), "locales/pt-BR.yml" => skeleton["locales/pt-BR.yml"].sub(/^( +)fields:\n/, "\\0\\1  vitrine: Vitrine\n") }) { it.sub("category: other", "requires: {vitrine: '>=0.1'}\ncategory: other") }
+    pin = commit("author", needing, from: nil)
+    assert_equal "encomendas", Catalog::Validation.new(pull(propose(written(pin, subdir: "."))), brain: @brain, url: author_url, protocol: "file").run.name
+
+    needs = { "vitrine" => Catalog::Package.new(named.(skeleton)) }
+    { "another Brain" => [ /^requires_brain: .*/, 'requires_brain: ">=99"', /3\.0\.0/ ], "another version of what it needs" => [ ">=0.1", ">=9.0", /vitrine/ ] }.each do |what, (from, to, why)|
+      files = needing.merge("extension.yml" => needing["extension.yml"].sub(from, to))
+      assert_refused(/Brain refuses it: .*#{why}/, what) { @brain.judge("encomendas", Catalog::Package.new(files), needs:) }
+    end
+    assert_refused(/does not load what it needs/) { @brain.judge("encomendas", Catalog::Package.new(needing)) }
   end
 
   private
@@ -162,7 +197,7 @@ class BrainRulesTest < CatalogTest
       Catalog::Entry.parse(Catalog::Entry.render(given, package), path: "catalog/#{name}.yaml").row
     end
 
-    def ask(cases, rows = {})
+    def ask(cases, rows = {}, repositories: [])
       Dir.mktmpdir do |dir|
         questions = cases.map.with_index do |(what, files), number|
           folder = File.join(dir, number.to_s, files["extension.yml"][/^name: "?(\w+)/, 1])
@@ -172,7 +207,7 @@ class BrainRulesTest < CatalogTest
           end
           { "folder" => folder, "row" => rows[what] }
         end
-        File.write(File.join(dir, "questions"), JSON.generate(questions))
+        File.write(File.join(dir, "questions"), JSON.generate("packages" => questions, "repositories" => repositories))
         _, status = @brain.run(File.expand_path("ask_brain.rb", __dir__), File.join(ENV["BRAIN_DIR"], "source"), File.join(dir, "questions"), File.join(dir, "answers"), home: dir)
         assert status.success?, "Brain did not answer"
         JSON.parse(File.read(File.join(dir, "answers"), encoding: "UTF-8"))

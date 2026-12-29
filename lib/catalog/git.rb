@@ -9,8 +9,8 @@ module Catalog
       "GIT_NO_LAZY_FETCH" => "1", "GIT_LFS_SKIP_SMUDGE" => "1", "GIT_NO_REPLACE_OBJECTS" => "1", "LC_ALL" => "C",
       "GITHUB_TOKEN" => nil }.freeze # git asks for public things alone
     SHA = /\A[0-9a-f]{40}\z/
-    # One object of a tree: its mode, kind, name and, for a file, its size.
-    Item = Struct.new(:mode, :kind, :sha, :size, :path) do
+    # One object of a tree: its mode, kind and name.
+    Item = Struct.new(:mode, :kind, :sha, :path) do
       def file? = mode == "100644" && kind == "blob"
     end
 
@@ -20,6 +20,11 @@ module Catalog
     LARGEST = "300k"
     MAX_OBJECTS = 50_000
     MAX_WHOLE = 128 * 1024 * 1024
+    # And of the commit and of each folder it opens (`entries`): their bytes, and those of a name.
+    MAX_OBJECT = 2 * 1024 * 1024
+    LONGEST_NAME = 255
+    # What a plain file and a folder are in the bytes of a tree.
+    FILE, FOLDER = "100644", "40000"
 
     # The commit of a repository, alone and without its large files, in a folder that goes away. `protocol` is a test's.
     def self.pinned(url, sha, protocol: "https", seconds: 120, megabytes: MAX_FETCHED)
@@ -59,18 +64,43 @@ module Catalog
       Catalog.refuse "repo: more than Brain takes of a repository: #{MAX_OBJECTS} files and folders, #{MAX_WHOLE / 1024 / 1024} MB in all" if sizes.size > MAX_OBJECTS || sizes.sum(&:to_i) > MAX_WHOLE
     end
 
-    # What is under a folder of a commit, however deep, or nil when no such folder is there.
-    def tree(sha, folder = nil)
-      return unless folder.nil? || ask("cat-file", "-t", "#{sha}:#{folder}")&.strip == "tree"
+    # The files under a folder of this catalog's, however deep, or nil when no such folder is there.
+    def tree(sha, folder)
+      return unless ask("cat-file", "-t", "#{sha}:#{folder}")&.strip == "tree"
 
-      run("ls-tree", "-r", "-z", "--long", "--full-tree", [ sha, folder ].compact.join(":")).split("\0").map { item(it) }
+      run("ls-tree", "-r", "-z", "--full-tree", "#{sha}:#{folder}").split("\0").map { item(it) }
     end
 
     def item_at(sha, path)
-      run("ls-tree", "-z", "--long", "--full-tree", sha, "--", path).split("\0").map { item(it) }.find { it.path == path }
+      run("ls-tree", "-z", "--full-tree", sha, "--", path).split("\0").map { item(it) }.find { it.path == path }
     end
 
-    def size(blob) = Integer(run("cat-file", "-s", blob))
+    # The tree of a folder of an author's commit, or of its top, walked as Brain walks it; nil when no such folder is there.
+    def folder(sha, path = nil)
+      top = whole("commit", sha)[/\Atree (\h{40})\n/, 1]
+      path.to_s.split("/").reduce(top) do |tree, part|
+        entries(tree).find { |mode, name, _| mode == FOLDER && name == part }&.last or return
+      end
+    end
+
+    # What an author's folder has, one at a time: [ mode, name, sha ], by the tree's own bytes, which are what Brain judges. `ls-tree` tidies
+    # them: a mode git no longer writes reads there as today's, and an empty folder is not there at all.
+    def entries(tree)
+      return enum_for(:entries, tree) unless block_given?
+
+      bytes, at = whole("tree", tree), 0
+      while at < bytes.bytesize
+        finish = bytes.index("\0".b, at)
+        mode, name = bytes.byteslice(at, finish - at).split(" ", 2)
+        Catalog.refuse "repo: a name longer than #{LONGEST_NAME} bytes" if [ name.bytesize, finish - at - FILE.bytesize - 1 ].max > LONGEST_NAME
+
+        yield mode, readable(name), bytes.byteslice(finish + 1, 20).unpack1("H*")
+        at = finish + 21
+      end
+    end
+
+    # In bytes; nil for a file too large to have been sent.
+    def size(sha) = ask("cat-file", "-s", sha)&.to_i
     def read(blob) = run("cat-file", "blob", blob)
 
     # The one commit both come from; none, or more than one, is a history made to confuse.
@@ -98,10 +128,14 @@ module Catalog
     def run(*arguments) = ask(*arguments) || Catalog.refuse("git #{arguments.first}: could not be read")
 
     private
+      def whole(kind, sha)
+        Catalog.refuse "repo: a commit or a folder larger than #{MAX_OBJECT / 1024 / 1024} MB" unless size(sha)&.<= MAX_OBJECT
+        run("cat-file", kind, sha)
+      end
+
       def item(line)
         facts, path = line.split("\t", 2)
-        mode, kind, sha, size = facts.split
-        Item.new(mode, kind, sha, Integer(size, exception: false), readable(path))
+        Item.new(*facts.split, readable(path))
       end
 
       # A name of an author's choosing may be no text at all; it is then no name this catalog knows.

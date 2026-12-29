@@ -6,6 +6,8 @@ module Catalog
   # Brain (docs/spec/11-extensions.md in BVLCQ/Brain). Every Brain judges the whole package again before it loads it.
   class Package
     LAYOUT = %r{\A(?:extension\.yml|records\.yml|commands\.yml|screens\.yml|locales/pt-BR\.yml|mcp/prompts/[a-z][a-z0-9]{0,39}\.md|templates/[a-z][a-z0-9_]{0,39}\.liquid)\z}
+    # Every other folder is refused, an empty one too.
+    FOLDERS = %w[ mcp mcp/prompts locales templates ].freeze
     # What a repository has at its top for whoever opens it, and is let be beside a package that is there: never read, and no part of it.
     BESIDE = /\A(?:(?:README|LICENSE)(?:\.(?:md|txt))?|\.git[A-Za-z0-9._-]{1,40})\z/
     TOP = "."
@@ -46,19 +48,38 @@ module Catalog
 
     def self.read(git, sha, subdir)
       git.bounded
-      items = git.tree(sha, (subdir unless subdir == TOP)) or Catalog.refuse("subdir: #{Text.quote(subdir)} is not a folder of the pinned commit")
-      beside, items = items.partition { subdir == TOP && it.file? && BESIDE.match?(it.path) }
+      folder = git.folder(sha, (subdir unless subdir == TOP)) or Catalog.refuse("subdir: #{Text.quote(subdir)} is not a folder of the pinned commit")
+      files, beside = files_in(git, folder).partition { |path, _| !(subdir == TOP && BESIDE.match?(path)) }
+      Catalog.refuse "package: more than #{MAX_FILES} files" if [ files, beside ].any? { it.size > MAX_FILES }
 
-      items.each do |item|
-        Catalog.refuse "package: #{Text.quote(item.path)} is not a plain file (a link, a program or a submodule)" unless item.file?
-        Catalog.refuse "package: #{Text.quote(item.path)} has no place in a package" unless LAYOUT.match?(item.path)
-        limit = item.path.end_with?(".liquid") ? MAX_TEMPLATE : LIMITS.fetch(item.path, MAX_FILE)
-        Catalog.refuse "package: #{item.path} is larger than #{limit / 1024} KB" unless item.size&.<= limit
+      sizes = files.map do |path, blob|
+        Catalog.refuse "package: #{Text.quote(path)} has no place in a package" unless LAYOUT.match?(path)
+        limit = path.end_with?(".liquid") ? MAX_TEMPLATE : LIMITS.fetch(path, MAX_FILE)
+        git.size(blob).tap { |size| Catalog.refuse "package: #{path} is larger than #{limit / 1024} KB" unless size&.<= limit }
       end
-      Catalog.refuse "package: more than #{MAX_FILES} files" if [ beside, items ].any? { it.size > MAX_FILES }
-      Catalog.refuse "package: larger than #{MAX_BYTES / 1024} KB in all" if items.sum(&:size) > MAX_BYTES
+      Catalog.refuse "package: larger than #{MAX_BYTES / 1024} KB in all" if sizes.sum > MAX_BYTES
 
-      new(items.to_h { [ it.path, git.read(it.sha).force_encoding(Encoding::UTF_8) ] })
+      new(files.to_h { |path, blob| [ path, git.read(blob).force_encoding(Encoding::UTF_8) ] })
+    end
+
+    # Each plain file under the folder, with its blob: [ [ path, sha ] ]. Anything else, but for a package's own folders, is refused.
+    def self.files_in(git, tree, within = nil)
+      git.entries(tree).flat_map do |mode, name, sha|
+        path = [ within, name ].compact.join("/")
+        next files_in(git, sha, path) if mode == Git::FOLDER && FOLDERS.include?(path)
+
+        Catalog.refuse "package: #{Text.quote(path)} is a folder that has no place in a package" if mode == Git::FOLDER
+        Catalog.refuse "package: #{Text.quote(path)} is not a plain file, of mode #{Git::FILE} (it is a link, a program, a submodule, or of an old git's mode)" unless mode == Git::FILE
+        [ [ path, sha ] ]
+      end
+    end
+    private_class_method :files_in
+
+    # The package of an entry the catalog has, or a refusal when it is not there any more as it was admitted.
+    def self.admitted(entry, url:, protocol:)
+      Git.pinned(url.(entry.data["repo"]), entry.data["sha"], protocol:) do |git|
+        read(git, entry.data["sha"], entry.data["subdir"]).tap { Catalog.refuse "the package is not the one admitted" unless it.digest == entry.data["digest"] }
+      end
     end
 
     def initialize(texts)

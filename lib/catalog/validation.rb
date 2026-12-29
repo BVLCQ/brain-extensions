@@ -39,11 +39,28 @@ module Catalog
         written = @pull.git.read(@pull.git.item_at(@pull.head, @pull.path).sha).force_encoding(Encoding::UTF_8)
         Catalog.refuse "#{@pull.path}: it is not what bin/entry writes of the pinned commit; run it again and commit the file as it is" unless written == Entry.render(entry.given, package)
 
-        @brain&.judge(entry.name, package)
+        needed = needs(package.facts["asks"]["requires"])
+        @brain&.judge(entry.name, package, needs: needed.transform_values { admitted(it) })
       end
     end
 
     private
+      # The entries of the catalog it needs, and those they need, by name. What is nobody's no Brain has, and it could never be installed.
+      def needs(names, found = {})
+        (names - Names::OFFICIAL - found.keys).each do |name|
+          found[name] = @pull.tree.community.find { it.name == name && it.name != @pull.entry.name && !@pull.tree.removed.key?(name) } or
+            Catalog.refuse "requires: #{name} is not Brain's, nor another extension of the catalog"
+          needs(found[name].data["asks"]["requires"], found)
+        end
+        found
+      end
+
+      def admitted(entry)
+        Package.admitted(entry, url: @url, protocol: @protocol)
+      rescue Refused => refused
+        Catalog.refuse "requires: #{entry.name}: #{refused.message}"
+      end
+
       def title_taken(entry, others)
         fold = ->(title) { Names.skeleton(title.unicode_normalize(:nfkd).gsub(/[^\p{L}\p{N}]/, "").downcase) }
         taken = others.find { fold.(it.data["title"]) == fold.(entry.data["title"].to_s) }

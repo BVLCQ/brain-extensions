@@ -37,6 +37,15 @@ class PackageTest < CatalogTest
     assert_refused(/not a folder/) { written(@pin, subdir: "outra") }
   end
 
+  # What `git ls-tree` does not show, or shows as something else. brain_rules_test.rb asks Brain of the same ones.
+  def test_reads_a_repository_by_its_own_bytes
+    odd_repositories.each do |what, (pin, subdir, taken)|
+      next assert(written(pin, subdir:), what) if taken
+
+      assert_refused(/no place|not a plain file|not a folder|longer than|larger than|could not be fetched/, what) { written(pin, subdir:) }
+    end
+  end
+
   def test_takes_no_more_of_a_repository_than_brain_does
     lots = commit("author", (1..30).to_h { [ "fotos/#{it}", "#{it}" * 1_000 ] }, from: @pin)
     { MAX_OBJECTS: 20, MAX_WHOLE: 20_000 }.each do |bound, value|

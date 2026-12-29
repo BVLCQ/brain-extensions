@@ -18,6 +18,7 @@ module Catalog
     def head
       validated
       mergeable
+      from_a_fork
       judged = Pull.new(git: @git, main: @main, head: sha, author: @pull.dig("user", "login"), author_id: @pull.dig("user", "id"))
       @entry = Validation.new(judged, **@source).run
       sha
@@ -43,6 +44,14 @@ module Catalog
         Catalog.refuse "pull request: it is a draft" unless @pull["draft"] == false
         Catalog.refuse "pull request: it is not for main" unless @pull.dig("base", "ref") == "main"
         Catalog.refuse "pull request: held by a maintainer" if @pull.fetch("labels").any? { it["name"] == HOLD }
+      end
+
+      # A branch of the catalog's own is a maintainer's, and waits for a person. A fork deleted meanwhile is null, which the catalog cannot be.
+      def from_a_fork
+        head, base = %w[ head base ].map { |side| @pull[side].fetch("repo", {}).then { it && it["id"] } }
+        gone = @pull["head"].fetch("repo", {}).nil?
+        Catalog.refuse "pull request: GitHub does not say which repositories it is between" unless base.is_a?(Integer) && (gone || head.is_a?(Integer))
+        Catalog.refuse "pull request: it is a branch of this repository, which a maintainer merges" if head == base
       end
   end
 end

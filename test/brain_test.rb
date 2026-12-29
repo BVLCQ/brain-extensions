@@ -15,6 +15,7 @@ class BrainTest < CatalogTest
   def test_takes_nothing_but_a_yes_about_the_same_files
     package = Catalog::Package.new(PACKAGE)
     { JSON.generate("ok" => false, "error" => { "message" => "O nome já é do Brain.\n##[set-output name=x;]" }) => /Brain refuses it: O nome já é do Brain\.\?## \[set/, JSON.generate("ok" => true, "data" => { "digest" => "sha256:#{"0" * 64}" }) => /another digest/,
+      JSON.generate("ok" => true, "data" => { "digest" => package.digest, "missing" => [ "vitrine" ] }) => /no answer/, JSON.generate("ok" => true, "data" => { "digest" => package.digest }) => /no answer/,
       "{}" => /Brain refuses it/, "" => /no answer/, "[]" => /no answer/, "ok" => /no answer/ }.each do |answer, why|
       dir = fake_brain
       File.write(File.join(dir, "refusal"), answer)

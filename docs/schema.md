@@ -47,10 +47,11 @@ asks:
 The rules are Brain's own ([docs/spec/11-extensions.md](https://github.com/BVLCQ/Brain/blob/main/docs/spec/11-extensions.md)), held twice:
 
 - **Written again here**, in `lib/catalog`, those that need no Brain: the closed list of files, their sizes (64 files, 1 MB in all, 64 KB each,
-  256 KB for `records.yml` and `locales/pt-BR.yml`, 16 KB for a template), plain files only, strict YAML, the manifest's keys and what each may say.
-  They are what `bin/entry` and the job that merges have. `brain.json` has the digest of each of Brain's files they came from.
+  256 KB for `records.yml` and `locales/pt-BR.yml`, 16 KB for a template), plain files only and no other folder, strict YAML, the manifest's
+  keys and what each may say. They are what `bin/entry` and the job that merges have. `brain.json` has the digest of each of Brain's files they came from.
 - **By Brain itself**, all of them: what the records, commands, screens and skills say too. The jobs `entry` and `check` run `brain extensions
-  validate` of the commit in `brain.json`. Each Brain judges the package once more before it loads it.
+  validate` of the commit in `brain.json`, and ask again with what the package needs of the catalog beside it, when it
+  needs any. Each Brain judges the package once more before it loads it.
 
 At the top of a repository, and there alone, these plain files are passed over, never read and no part of the digest: `README` and `LICENSE`, bare or
 as `.md` or `.txt`, and those whose names begin with `.git`. A file manager's files (`.DS_Store`) are refused, as they are by Brain when it reads a

@@ -2,7 +2,8 @@
 
 A pull request merges with no person looking. So the question for each step is what the author controls, and what a mistake there
 would give them. The decision is `lib/catalog/merge_decision.rb`. The first column says which file of `test/` tries the row: **D**
-`merge_decision_test`, **M** `merge_test`, **E** `entry_test`, **P** `package_test`, **B** `brain_test`, **W** `workflows_test`.
+`merge_decision_test`, **M** `merge_test`, **E** `entry_test`, **P** `package_test`, **B** `brain_test`, **W** `workflows_test`,
+**S** `scripts_test`, **R** `brain_rules_test`, which needs Brain.
 
 ## The three steps
 
@@ -41,15 +42,18 @@ judges by itself whose it is, where it points and what it asks for.
 | D | Update to a lower version, or new content under the same version | The version must go up |
 | D W | Words in the title or text of the pull request that a shell or GitHub would act on | They are never read. The merge commit's title is made from the judged name and version. No `run:` has a `${{ }}` in it |
 | D | A pull request for another branch, a draft, a closed one, one held | Each is refused |
+| D M | One from a branch of this repository, which `validate` judges less, since a person merges it | It waits for that person. GitHub's number of the repository it comes from must not be this one's, and the job that writes asks too |
 | D E | Fill the catalog, or its index | 20 extensions for one author, and 4,000 bytes of the index for each |
 | M | The same commit in two pull requests | Each is judged by itself. The one that is not the author's stays open |
 | W | `pull_request_target`, or a comment that starts a job | No workflow has them (`test/workflows_test.rb`) |
 | P | A package that attacks the job: hooks, filters, links, submodules, a repository of many GB | Nothing is checked out. Git runs with no configuration, no prompt, no token, `https` only and no redirect; two minutes, 32 MB and 50,000 objects at most, which is what Brain takes |
 | P | Hide something behind a name that is passed over at a repository's top (a `README` that is a link or a program, `.github/workflows`, a `README.md` inside the package) | Only plain files by those very names, at the top alone. They are never read, and Brain does not install them |
+| P R | A tree git shows as sound and Brain refuses: an empty folder, a file of mode `100664`, a name or a folder too long | An author's folders are read by their own bytes, as Brain reads them, and never by `ls-tree`, which leaves the first out and shows the second as `100644`. Both are asked of the same repositories |
+| D R | Need an extension nobody has, so that Brain leaves its last checks out (`validate` says yes and names what is missing) | What it needs must be Brain's own or in the catalog, not removed, and so on down. Brain is then asked again with those loaded, for the version of Brain and all else |
 | E D | Keep silent about a button on a person's or a project's page | `asks.pages` is read from `screens.yml` and compared, as the rest is |
-| B M | A package that attacks the Brain that judges it | It is written down only once every file's name and size was judged, in a folder that goes away. Brain reads it and runs nothing of it, in a process with none of the job's environment, in jobs that write nothing |
-| B | Words for GitHub Actions in what Brain says of the package | They are quoted as every author's words are |
-| W | A poisoned gem of Brain's | They are those of Brain's `Gemfile.lock`, by their checksums, at a commit written down in `brain.json`; and they are only in jobs that read |
+| B M S | A package that attacks the Brain that judges it | It is written down only once every file's name and size was judged, in a folder that goes away. Brain reads it and runs nothing of it, in a process with none of the job's environment, in jobs that write nothing |
+| B S | Words for GitHub Actions in what Brain says of the package | They are quoted as every author's words are, and what its process grumbles is not printed |
+| W S | A poisoned gem of Brain's | They are those of Brain's `Gemfile.lock`, by their checksums, at a commit written down in `brain.json`; and they are only in jobs that read. Bundler, which has no checksum there, is the one that comes with the runner's Ruby: the lockfile's own is never brought (`BUNDLE_VERSION=system`) |
 | E | A command for GitHub Actions in a refusal's text (`::add-path`, `##[set-output]`) | The author's words are quoted with control characters taken out and those marks broken |
 | W | A poisoned action | One is used, GitHub's own `actions/checkout`, at a full commit. Ruby is the runner's |
 | W | A poisoned cache | No cache is used |
@@ -59,7 +63,8 @@ judges by itself whose it is, where it points and what it asks for.
 
 - **An extension that does what it declares, and that is bad.** Nobody reads it. Brain shows what it asks for before installing, asks
   a typed yes for each host, and never lets it read notes, one-to-ones or what is private. `removed.yaml` is the answer afterwards.
-- **An entry that passes here and fails in a Brain.** It was judged by the Brain of `brain.json`, with nothing installed but what ships with it.
+- **An entry that passes here and fails in a Brain.** It was judged by the Brain of `brain.json`, with nothing installed but what ships with it and what
+  the package needs of the catalog.
   Another version may have other rules, and another extension of the person's may have the same prefix or address. Each Brain judges again.
 - **A day without GitHub or RubyGems.** Brain cannot be brought, the job is red, and nothing merges until it is run again.
 - **More than 100 merges waiting.** Merges go one at a time, each against the catalog the last one left, and up to 100 wait

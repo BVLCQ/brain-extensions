@@ -54,6 +54,7 @@ new commit is always a new version. Nobody's extension updates by itself: each p
 - a package with code, links, programs, hidden characters, tokens, keys, e-mail addresses or CPF numbers;
 - a manifest that asks for `notes`, `one_to_ones` or `private`, or for a host written in numbers;
 - a package Brain itself would not load, whatever the reason: the check runs `brain extensions validate` on it;
+- a package that needs (`requires`) an extension that is neither Brain's own nor in the catalog: publish that one first;
 - a repository Brain would not read: more than 32 MB, or 50,000 files and folders, at that commit;
 - an entry that asks for so much that it takes more than 4,000 bytes of the index;
 - more than 20 extensions of one author.
@@ -120,7 +121,7 @@ Entries merge with no person looking, so these settings are part of what keeps t
 
 So it was made on 2026-12-28, with *Secret scanning* and its *Push protection* on as well.
 
-A branch of this repository is a maintainer's: it is checked, and never merged by itself. A person merges it.
+A branch of this repository is a maintainer's: it is checked, and never merged by itself, an entry in it included. A person merges it.
 
 ```sh
 bin/test                 # the suite, with no network and no GitHub; it skips the tests that need Brain

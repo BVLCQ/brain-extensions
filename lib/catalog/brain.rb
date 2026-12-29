@@ -13,20 +13,26 @@ module Catalog
     PIN = File.expand_path("../../brain.json", __dir__)
     # Where the rules that are written again here come from: when one of these changes there, a person looks (bin/follow-brain).
     COPIED = %w[
+      app/models/extension/catalog.rb
       app/models/extension/catalog/index.rb
       app/models/extension/catalog/removed_list.rb
       app/models/extension/commit.rb
       app/models/extension/commit/pack.rb
       app/models/extension/commit/wire.rb
+      lib/brain/cli/terminal.rb
       lib/brain/extensions/declarative.rb
       lib/brain/extensions/declarative/files.rb
       lib/brain/extensions/declarative/package.rb
       lib/brain/extensions/declarative/part.rb
       lib/brain/extensions/declarative/publishable.rb
+      lib/brain/extensions/declarative/screens.rb
       lib/brain/extensions/declarative/strict_yaml.rb
+      lib/brain/extensions/declarative/template.rb
       lib/brain/extensions/manifest.rb
       lib/brain/invisible.rb
     ].freeze
+
+    BESIDE = File.expand_path("ask_beside.rb", __dir__)
 
     class << self
       def pin = JSON.parse(File.read(PIN, encoding: Encoding::UTF_8))
@@ -59,18 +65,17 @@ module Catalog
       @source, @gems = File.join(dir, "source"), File.join(dir, "gems")
     end
 
-    # Refuses what Brain does, in its words. The package is written down only now, once Package has judged every file's name.
-    def judge(name, package)
-      answer = Dir.mktmpdir("package") do |home|
-        folder = File.join(home, name)
-        package.texts.each do |path, text|
-          FileUtils.mkdir_p(File.dirname(File.join(folder, path)), mode: 0o755)
-          File.write(File.join(folder, path), text, perm: 0o644)
-        end
-        ask(folder, home)
+    # Refuses what Brain does, in its words. The package is written down only now, once Package has judged every file's name. `needs` are the
+    # packages of the catalog that this one cannot be without, by name.
+    def judge(name, package, needs: {})
+      Dir.mktmpdir("package") do |home|
+        folder = write(File.join(home, "package", name), package)
+        answer = ask(folder, home)
+        refused(answer.dig("error", "message")) unless answer["ok"] == true
+        Catalog.refuse "package: Brain counts another digest" unless answer.dig("data", "digest") == package.digest
+
+        ask_beside(folder, needs, home) unless answer.dig("data", "missing") == []
       end
-      Catalog.refuse "package: Brain refuses it: #{Text.quote(answer.dig("error", "message"), max: 400)}" unless answer["ok"] == true
-      Catalog.refuse "package: Brain counts another digest" unless answer.dig("data", "digest") == package.digest
     end
 
     # Its gems, exactly those of its own Gemfile.lock, by their checksums.
@@ -83,6 +88,28 @@ module Catalog
     def run(*program, home:) = Open3.capture2(environment(home), RbConfig.ruby, *program, chdir: @source, unsetenv_others: true, err: File::NULL)
 
     private
+      def write(folder, package)
+        package.texts.each do |path, text|
+          FileUtils.mkdir_p(File.dirname(File.join(folder, path)), mode: 0o755)
+          File.write(File.join(folder, path), text, perm: 0o644)
+        end
+        folder
+      end
+
+      def refused(words) = Catalog.refuse("package: Brain refuses it: #{Text.quote(words, max: 400)}")
+
+      # `validate` has only what comes with Brain, and of a package that needs more it leaves out its last checks (the versions, the links, what
+      # two have in common) and says yes. So it is asked again with what it needs loaded before it, as where somebody installs it.
+      def ask_beside(folder, needs, home)
+        needs.each { |name, package| write(File.join(home, "needs", name), package) }
+        run(BESIDE, @source, File.join(home, "needs"), folder, home:)
+        answer = JSON.parse(File.read(File.join(home, "answer"), encoding: Encoding::UTF_8))
+        refused(answer["refusal"]) if answer["refusal"]
+        Catalog.refuse "package: Brain does not load what it needs" unless answer["missing"] == []
+      rescue JSON::ParserError, SystemCallError
+        Catalog.refuse "package: Brain gave no answer"
+      end
+
       def ask(folder, home)
         out, = run(File.join(@source, "bin/brain"), "extensions", "validate", folder, home:)
         answer = JSON.parse(out.dup.force_encoding(Encoding::UTF_8))
@@ -92,7 +119,9 @@ module Catalog
       end
 
       def environment(home)
-        { "PATH" => [ RbConfig::CONFIG["bindir"], "/usr/local/bin:/usr/bin:/bin" ].join(":"), "HOME" => home, "LANG" => "C.UTF-8", "GEM_HOME" => @gems, "BUNDLE_FROZEN" => "true", "BUNDLE_WITHOUT" => "development:test" }
+        { "PATH" => [ RbConfig::CONFIG["bindir"], "/usr/local/bin:/usr/bin:/bin" ].join(":"), "HOME" => home, "LANG" => "C.UTF-8", "GEM_HOME" => @gems, "BUNDLE_FROZEN" => "true",
+          "BUNDLE_VERSION" => "system", # or it would bring the lockfile's own Bundler, the one gem there with no checksum
+          "BUNDLE_WITHOUT" => "development:test" }
       end
   end
 end

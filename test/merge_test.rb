@@ -22,7 +22,8 @@ class MergeTest < CatalogTest
     good = propose
     lying = propose(written.sub('["api.forno-demo.com"]', "[]"))
     %w[ check merge ].each do |step|
-      { "an entry that hides its host" => [ lying, {}, /not what bin\/entry writes/ ], "an impostor" => [ good, { "user" => IMPOSTOR }, /another account/ ], "a push after the check" => [ good, { "head" => { "sha" => lying } }, /No open pull request/ ],
+      { "an entry that hides its host" => [ lying, {}, /not what bin\/entry writes/ ], "an impostor" => [ good, { "user" => IMPOSTOR }, /another account/ ], "a push after the check" => [ good, { "head" => { "sha" => lying, "repo" => FORK } }, /No open pull request/ ],
+        "a branch of the catalog's own" => [ good, { "head" => { "sha" => good, "repo" => CATALOG } }, /a maintainer merges/ ],
         "a red run" => [ good, { run: { "conclusion" => "failure" } }, /did not pass/ ] }.each do |what, (head, facts, why)|
         out, sent, ready = merge(step, head, **facts.transform_keys(&:to_sym))
         assert_match why, out, "#{step}, #{what}"
@@ -56,13 +57,11 @@ class MergeTest < CatalogTest
   private
     # What it printed, what it sent GitHub that is no question, and what it told the next job.
     def merge(step, head, run: {}, others: [], brain: File.join(@root, "brain"), **pull)
-      job, sent, output, answers = %w[ job sent output answers ].map { File.join(@root, it) }
-      FileUtils.rm_rf([ job, sent, output ])
-      git("catalog", "update-ref", "refs/heads/main", @main)
-      git("catalog", "update-ref", "refs/pull/7/head", head)
-      git(".", "clone", "--quiet", "--no-local", "-b", "main", "file://#{File.join(@root, "catalog")}", job)
+      sent, output, answers = %w[ sent output answers ].map { File.join(@root, it) }
+      FileUtils.rm_rf([ sent, output ])
+      job(head)
 
-      ours = { "number" => 7, "state" => "open", "draft" => false, "base" => { "ref" => "main" }, "labels" => [], "user" => MARINA, "head" => { "sha" => head } }.merge(pull.transform_keys(&:to_s))
+      ours = { "number" => 7, "state" => "open", "draft" => false, "base" => { "ref" => "main", "repo" => CATALOG }, "labels" => [], "user" => MARINA, "head" => { "sha" => head, "repo" => FORK } }.merge(pull.transform_keys(&:to_s))
       File.write(answers, JSON.generate("pulls" => [ *others.map { ours.merge(it) }, ours ],
         "actions/runs" => { "path" => ".github/workflows/validate.yml", "event" => "pull_request", "status" => "completed", "conclusion" => "success", "head_sha" => head }.merge(run)))
       fake_brain if brain
@@ -73,8 +72,6 @@ class MergeTest < CatalogTest
 
     def run_merge(step, brain:)
       job, sent, output, answers = %w[ job sent output answers ].map { File.join(@root, it) }
-      out, status = Open3.capture2e({ "FAKE_ANSWERS" => answers, "FAKE_SENT" => sent, "FAKE_AUTHOR" => author_url.(nil), "GITHUB_OUTPUT" => output, "GITHUB_REPOSITORY" => "BVLCQ/brain-extensions", "GITHUB_TOKEN" => "x", "RUN_ID" => "1", "BRAIN_DIR" => brain },
-        RbConfig.ruby, "-r", File.expand_path("fake_github.rb", __dir__), File.expand_path("../bin/merge", __dir__), step, chdir: job)
-      [ out.force_encoding("UTF-8"), status ]
+      script("merge", step, chdir: job, FAKE_ANSWERS: answers, FAKE_SENT: sent, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: "BVLCQ/brain-extensions", GITHUB_TOKEN: "x", RUN_ID: "1", BRAIN_DIR: brain)
     end
 end
