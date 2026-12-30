@@ -4,7 +4,7 @@ module Catalog
     SHAPE = /\A[a-z][a-z0-9_]{1,39}\z/
 
     # The official extensions: a name of theirs is nobody else's, whatever the catalog's folder says.
-    OFFICIAL = %w[ brain2_import focus git_repos google granola hindsight jira opportunities opportunity_drive processes reports slack ].freeze
+    OFFICIAL = %w[ brain2_import focus git_repos google granola hindsight jira opportunities opportunity_drive processes reports slack tailscale ].freeze
 
     # What Brain keeps for itself: its own name, and its commands' and tools' areas.
     RESERVED = %w[ brain brain2 brain3 core official oficial bvlcq extension extensions extensao extensoes catalog catalogo
