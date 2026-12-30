@@ -1,22 +1,22 @@
 {
-  "commit": "d1cfae9b263d1a69ddd222cd6830342c0a8a455b",
+  "commit": "638dc71df9dcbec09d8be3f8dfc7cf318c0ab841",
   "files": {
-    "app/models/extension/catalog.rb": "f1430d495959edb05cf2c32b187bda8507163b3b",
+    "app/models/extension/catalog.rb": "bbfb9628f47b0b0c5224e7915372626c27aeb7ae",
     "app/models/extension/catalog/index.rb": "d922695b758c96b56dd3c9371ab21372eb20187b",
     "app/models/extension/catalog/removed_list.rb": "96b79d616136de6b6cd294dade197ab43333b672",
     "app/models/extension/commit.rb": "93e3c0e0fe19237d2c94e50d460f470ea8b9a72e",
     "app/models/extension/commit/pack.rb": "fcc5fac0ff72c72c76cf4653b94caa9c9b849342",
     "app/models/extension/commit/wire.rb": "db561ad73583639cccd6b01bc79c0d210def4819",
     "lib/brain/cli/terminal.rb": "152f217c5bd06bf1592178eca2bb10cc9040bf55",
-    "lib/brain/extensions/declarative.rb": "53feedfae2089171a161d9481392293b998649f5",
-    "lib/brain/extensions/declarative/files.rb": "0c63520ba0fee99c356edaa35f69a701581493fa",
-    "lib/brain/extensions/declarative/package.rb": "dff9362339cd28d27b8f04c8968b7d7e703901de",
-    "lib/brain/extensions/declarative/part.rb": "06f34e9b1cdf69dcbf0b67c75b3022fe109f64d3",
-    "lib/brain/extensions/declarative/publishable.rb": "eadfb84dedae38480c729b07cd5099f670d2ddb5",
-    "lib/brain/extensions/declarative/screens.rb": "cd002d71753481eab87d867fc2780f693d69fa9e",
-    "lib/brain/extensions/declarative/strict_yaml.rb": "03ba9e5687143b310f3c091a10b041c3fcc82875",
+    "lib/brain/extensions/declarative.rb": "73765096c53f39cadd817f2343fe19fce5025703",
+    "lib/brain/extensions/declarative/files.rb": "a6fa7a01b67533322e2215c6a5c32af222b96254",
+    "lib/brain/extensions/declarative/package.rb": "1a80f310b7eb0bb19001881c71898c964c77f64b",
+    "lib/brain/extensions/declarative/part.rb": "faed8e219700196638c16c65fa5c8e315de8604d",
+    "lib/brain/extensions/declarative/publishable.rb": "7e8b682a9aa59bfb45d18cef6946478045fdba28",
+    "lib/brain/extensions/declarative/screens.rb": "550fabcbd865ace1e0ebfcca29cd7a5954200396",
+    "lib/brain/extensions/declarative/strict_yaml.rb": "5b5d54aa04c55e15c6079392c7173e8fe6d3dfb5",
     "lib/brain/extensions/declarative/template.rb": "f9a4021d2530235d53143ca8f39e846fc989df7a",
-    "lib/brain/extensions/manifest.rb": "ce145b9c53263b6d34b1aacbd94a6230514b6ce8",
+    "lib/brain/extensions/manifest.rb": "77ba5d550849521ee6501eb0ce94a8c274b12cee",
     "lib/brain/invisible.rb": "687bcff971ef27214a07fbbc226820f523b2a0b6"
   }
 }

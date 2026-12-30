@@ -5,5 +5,5 @@ tier: official
 repo: "https://github.com/BVLCQ/Brain"
 subdir: "extensions/google"
 title: "Google"
-summary: "As portas do Google pelo conector do seu agente: Agenda, Drive e Docs, cada uma com a lista de ferramentas. E as fontes que ele lê: Gmail, Agenda e Drive."
+summary: "O Google pelo conector do seu agente: a porta Docs, por onde as exportações vão para o seu Drive, e as fontes que ele lê: Gmail, Agenda e Drive."
 category: sources
